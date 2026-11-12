@@ -1,0 +1,257 @@
+//
+//  Cartridge.cpp
+//  GameBoy Emulator
+//
+//  Created by Owen Habkirk on 11/9/26.
+//
+#include "Cartridge.hpp"
+#include "CartridgeFunctions.hpp"
+#include <iostream>
+
+CartridgeImage::CartridgeImage(const char* filepath)
+   :game_rom(load_rom(filepath)),
+    header(parse_header(game_rom)),
+    rom_size(get_header_rom_size(header.rom_size)),
+    external_ram_size(get_ram_size(header.ram_size))
+{
+    const CartridgeInfo temp_info = get_cartridge_info(header.cartridge_type);
+    type = temp_info.mapper_type;
+    capabilities = temp_info.capabilities;
+    
+    if(type == MapperType::MBC2){
+        internal_ram_size = 512;
+    }
+    
+    if(capabilities.has_ram && external_ram_size > 0){
+        external_ram.resize(external_ram_size, 0xFF);
+    }
+    
+    check_errors();
+}
+//CartridgeImage::~CartridgeImage() = default;
+
+
+CartridgeData::CartridgeData(const char* file)
+: filepath(file){
+    type = get_cartridge_info(read_cartridge_type(filepath)).mapper_type;
+}
+
+
+
+void CartridgeImage::check_errors(){
+    
+    if(calculate_header_checksum(game_rom) != header.header_checksum){
+        throw std::runtime_error("INVALID HEADER CHECKSUM");
+    }
+        
+    if(!capabilities.has_ram && external_ram_size != 0){
+        throw std::runtime_error("CARTRIDGE TYPE DOES NOT SUPPORT EXTERNAL RAM");
+    }
+    
+    if(type == MapperType::MBC2 && header.ram_size != 0x00){
+        throw std::runtime_error("INVALID MBC2 RAM SIZE");
+    }
+    
+    if(game_rom.byte_string.size() != rom_size){
+        throw std::runtime_error("ROM FILE DOES NOT MATCH HEADER");
+    }
+    
+    if(header.nintendo_logo != OfficialNintendoLogo){
+        std::cerr << "WARNING: INVALID NINTENDO LOGO. "
+                  << "BOOT ROM MAY REJECT THE CARTRIDGE"
+                  << '\n';
+    }
+    
+}
+
+std::uint8_t CartridgeImage::read_rom(std::size_t address) const {
+    if(address >= game_rom.byte_string.size()){
+        return 0xFF;
+    }
+    return game_rom.byte_string[address];
+}
+
+
+
+
+std::uint8_t ROM_ONLY_Cartridge::read(std::uint16_t address){
+    if(address <= 0x7FFF){
+        return read_rom(address);
+    }
+    
+    if(address >= 0xA000 && address <= 0xBFFF){
+        if(external_ram.empty()){
+            return 0xFF;
+        }
+
+        return external_ram[address - 0xA000];
+    }
+
+    return 0xFF;
+}
+
+bool ROM_ONLY_Cartridge::write(std::uint16_t address, std::uint8_t value){
+    if(address >= 0xA000 && address <= 0xBFFF){
+        if(!external_ram.empty()){
+            external_ram[address - 0xA000] = value;
+        }
+    }
+    return true;
+}
+
+std::uint8_t MBC1_Cartridge::read(std::uint16_t address){
+    MemoryRegions region = find_bank(address);
+    switch(region){
+        case MemoryRegions::ROM_BANK_0:{
+            std::size_t bank = 0;
+            if(banking_mode == 1){
+                bank = bank_upper << 5;
+            }
+            return read_rom(bank * 0x4000 + address);
+        }
+            
+        case MemoryRegions::ROM_BANK_N:{
+            std::size_t offset = address - 0x4000;
+            return read_rom(get_rom_bank() * 0x4000 + offset);
+        }
+            
+        case MemoryRegions::EXTERNAL_RAM:{
+            if(!ram_enabled || external_ram.empty()){
+                return 0xFF;
+            }
+            
+            std::size_t bank = get_ram_bank();
+            std::size_t offset = address - 0xA000;
+            std::size_t index = bank * 0x2000 + offset;
+            
+            if(index >= external_ram.size()){
+                return 0xFF;
+            }
+            
+            return external_ram[index];
+        }
+            
+        default:{
+            return 0xFF;
+        }
+    }
+}
+
+bool MBC1_Cartridge::write(std::uint16_t address, std::uint8_t value){
+    if(address <= 0x1FFF){
+        ram_enabled = (value & 0x0F) == 0x0A;
+    }else if(address <= 0x3FFF){
+        rom_bank_low = value & 0x1F;
+        if(rom_bank_low == 0){
+            rom_bank_low = 1;
+        }
+    }else if(address <= 0x5FFF){
+        bank_upper = (value & 0x03);
+    }else if(address <= 0x7FFF){
+        banking_mode = (value & 0x01);
+    }else if(address >= 0xA000 && address <= 0xBFFF){
+        if(!(ram_enabled) || external_ram.empty()){
+            return true;
+        }
+        
+        std::size_t bank = get_ram_bank();
+        std::size_t offset = address - 0xA000;
+        std::size_t index = bank * 0x2000 + offset;
+        
+        if(index < external_ram.size()){
+            external_ram[index] = value;
+        }
+    }
+    return true;
+}
+
+MemoryRegions MBC1_Cartridge::find_bank(std::uint16_t address){
+    if(address <= 0x3FFF){
+        return MemoryRegions::ROM_BANK_0;
+    }
+    
+    if(address <= 0x7FFF){
+        return MemoryRegions::ROM_BANK_N;
+    }
+    
+    if(address >= 0xA000 && address <= 0xBFFF){
+        return MemoryRegions::EXTERNAL_RAM;
+    }
+    
+    return MemoryRegions::UNKNOWN;
+}
+
+std::uint8_t MBC2_Cartridge::read(std::uint16_t address){
+    if(address <= 0x3FFF){
+        return read_rom(address);
+    }
+
+    if(address <= 0x7FFF){
+        std::size_t index = rom_bank * 0x4000 + (address - 0x4000);
+
+        if(index >= game_rom.byte_string.size()){
+            return 0xFF;
+        }
+
+        return game_rom.byte_string[index];
+    }
+
+    if(address >= 0xA000 && address <= 0xBFFF){
+        if(!ram_enabled){
+            return 0xFF;
+        }
+        std::size_t index = address & 0x01FF;
+
+        return 0xF0 | internal_ram[index];
+    }
+    return 0xFF;
+}
+
+bool MBC2_Cartridge::write(std::uint16_t address, std::uint8_t value){
+    if(address <= 0x3FFF){
+        int bit_8 = (address & (1 << 8)) != 0;
+        if(bit_8 == 0){
+            ram_enabled = (value & 0x0F) == 0x0A;
+        }else{
+            rom_bank = value & 0x0F;
+            if(rom_bank == 0){
+                rom_bank = 1;
+            }
+        }
+    }else if(address >= 0x4000 && address <= 0x7FFF){
+    }else if(address >= 0xA000 && address <= 0xBFFF){
+        if(!ram_enabled){
+            return true;
+        }
+        std::size_t index = address & 0x01FF;
+        internal_ram[index] = value & 0x0F;
+    }
+    
+    return true;
+}
+
+
+
+
+std::unique_ptr<CartridgeImage> MakeCartridge(const char* filepath){
+    CartridgeData temp_data(filepath);
+    switch(temp_data.type){
+        case MapperType::ROM_ONLY:
+            return std::make_unique<ROM_ONLY_Cartridge>(std::move(temp_data));
+            
+        case MapperType::MBC1:
+            return std::make_unique<MBC1_Cartridge>(std::move(temp_data));
+            
+        case MapperType::MBC2:
+            return std::make_unique<MBC2_Cartridge>(std::move(temp_data));
+            
+        case MapperType::MBC3:
+            return std::make_unique<MBC3_Cartridge>(std::move(temp_data));
+            
+        case MapperType::MBC5:
+            return std::make_unique<MBC5_Cartridge>(std::move(temp_data));
+            
+        default:
+            throw std::runtime_error("UNKNOWN CARTRIDGE TYPE");
+    }
+}

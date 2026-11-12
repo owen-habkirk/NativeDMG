@@ -1,23 +1,22 @@
 //
-//  cart.cpp
+//  CartridgeFunctions.cpp
 //  GameBoy Emulator
 //
 //  Created by Owen Habkirk on 11/7/26.
 //
-#include "cart.hpp"
+#include "Cartridge.hpp"
+#include "CartridgeFunctions.hpp"
 #include <fstream>
 #include <stdexcept>
 #include <algorithm>
 #include <iostream>
 
-constexpr std::array<std::uint8_t, 48> OfficialNintendoLogo = {
-    0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B,
-    0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D,
-    0x00, 0x08, 0x11, 0x1F, 0x88, 0x89, 0x00, 0x0E,
-    0xDC, 0xCC, 0x6E, 0xE6, 0xDD, 0xDD, 0xD9, 0x99,
-    0xBB, 0xBB, 0x67, 0x63, 0x6E, 0x0E, 0xEC, 0xCC,
-    0xDD, 0xDC, 0x99, 0x9F, 0xBB, 0xB9, 0x33, 0x3E
-};
+#ifdef DEBUG
+#define PRINT(x) std::cout << x << '\n'
+#else
+#define PRINT(x)
+#endif
+
 
 Rom load_rom(const char* filepath){
     Rom temp_rom;
@@ -43,6 +42,8 @@ Rom load_rom(const char* filepath){
     if(temp_rom.byte_string.size() > MaxCartSize){
         throw std::runtime_error("UNSUPPORTED ROM SIZE");
     }
+    
+    PRINT("SUCESSFUL ROM LOAD");
     
     return temp_rom;
 }
@@ -86,8 +87,6 @@ GameFileHeader parse_header(const Rom& rom){
 }
 
 
-
-struct CartridgeInfo{ MapperType mapper_type; CartridgeCapabilities capabilities; };
 CartridgeInfo get_cartridge_info(std::uint8_t type) {
     switch(type) {
         case 0x00:
@@ -198,47 +197,24 @@ std::uint8_t calculate_header_checksum(const Rom& rom){
     return temp_checksum;
 }
 
-Cartridge::Cartridge(Rom rom)
-   :game_rom(std::move(rom)),
-    header(parse_header(game_rom)),
-    rom_size(get_header_rom_size(header.rom_size)),
-    external_ram_size(get_ram_size(header.ram_size))
-{
-    const CartridgeInfo temp_info = get_cartridge_info(header.cartridge_type);
-    type = temp_info.mapper_type;
-    capabilities = temp_info.capabilities;
-    
-    if(type == MapperType::MBC2){
-        internal_ram_size = 256;
-    }
-    
-    check_errors();
+std::uint8_t read_cartridge_type(const char* filepath) {
+    std::ifstream file(filepath, std::ios::binary);
 
+    if (!file.is_open()) {
+        throw std::runtime_error("COULD NOT OPEN ROM");
+    }
+
+    file.seekg(0x0147);
+
+    char byte;
+    if (!file.get(byte)) {
+        throw std::runtime_error("ROM TOO SMALL");
+    }
+
+    return static_cast<std::uint8_t>(
+        static_cast<unsigned char>(byte)
+    );
 }
 
 
-void Cartridge::check_errors(){
-    
-    if(calculate_header_checksum(game_rom) != header.header_checksum){
-        throw std::runtime_error("INVALID HEADER CHECKSUM");
-    }
-        
-    if(!capabilities.has_ram && external_ram_size != 0){
-        throw std::runtime_error("CARTRIDGE TYPE DOES NOT SUPPORT EXTERNAL RAM");
-    }
-    
-    if(type == MapperType::MBC2 && header.ram_size != 0x00){
-        throw std::runtime_error("INVALID MBC2 RAM SIZE");
-    }
-    
-    if(game_rom.byte_string.size() != rom_size){
-        throw std::runtime_error("ROM FILE DOES NOT MATCH HEADER");
-    }
-    
-    if(header.nintendo_logo != OfficialNintendoLogo){
-        std::cerr << "WARNING: INVALID NINTENDO LOGO. "
-                  << "BOOT ROM MAY REJECT THE CARTRIDGE"
-                  << '\n';
-    }
-    
-}
+
