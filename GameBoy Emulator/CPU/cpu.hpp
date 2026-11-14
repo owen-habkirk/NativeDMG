@@ -6,12 +6,13 @@
 //
 #pragma once
 #include <cstdint>
+#include "../Memory Bus/bus.hpp"
 
 struct CPU_Registers{
     
     union{
         std::uint16_t af; // Main accumalator, flags register
-        struct{ std::uint8_t a; std::uint8_t f; };
+        struct{ std::uint8_t f; std::uint8_t a; };
     };
     
     union{
@@ -60,4 +61,40 @@ public:
     void setFlag(std::uint8_t flag, bool value);
     void clearFlags(){ registers.f = 0; }
     
+    void set_Z(bool value) { setFlag(Z, value); }
+    void set_N(bool value) { setFlag(N, value); }
+    void set_H(bool value) { setFlag(H, value); }
+    void set_C(bool value) { setFlag(C, value); }
+    
+};
+
+
+class CPU{
+private:
+    CPU_Registers registers;
+    CPU_Flags flags;
+    Bus& memory;
+    
+    
+public:
+    CPU(Bus& bus) : flags(registers), memory(bus) {}
+    
+    void executeInstruction();
+    
+    void executeCBOpcode(std::uint8_t opcode);
+    
+    void execute8BitLoads(std::uint8_t opcode);
+    void execute16BitLoads(std::uint8_t opcode);
+    
+    void executeArithmetic(std::uint8_t opcode);
+    void executeBitwise(std::uint8_t opcode);
+    
+    void executeJumps(std::uint8_t opcode);
+    void executeCalls(std::uint8_t opcode);
+    void executeReturns(std::uint8_t opcode);
+    
+    void executeStackOperations(std::uint8_t opcode);
+    
+    std::uint8_t fetch8();
+    std::uint16_t fetch16();
 };
