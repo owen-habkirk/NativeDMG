@@ -12,7 +12,9 @@ CartridgeImage::CartridgeImage(const char* filepath)
    :game_rom(load_rom(filepath)),
     header(parse_header(game_rom)),
     rom_size(get_header_rom_size(header.rom_size)),
-    external_ram_size(get_ram_size(header.ram_size))
+    external_ram_size(get_ram_size(header.ram_size)),
+    total_rom_banks(rom_size / 0x4000),
+    total_ram_banks(external_ram_size / 0x2000)
 {
     const CartridgeInfo temp_info = get_cartridge_info(header.cartridge_type);
     type = temp_info.mapper_type;
@@ -41,19 +43,19 @@ CartridgeData::CartridgeData(const char* file)
 void CartridgeImage::check_errors(){
     
     if(calculate_header_checksum(game_rom) != header.header_checksum){
-        throw std::runtime_error("INVALID HEADER CHECKSUM");
+        std::cerr << "WARNING: INVALID HEADER CHECKSUM" << '\n';
     }
         
     if(!capabilities.has_ram && external_ram_size != 0){
-        throw std::runtime_error("CARTRIDGE TYPE DOES NOT SUPPORT EXTERNAL RAM");
+        std::cerr << "WARNING: CARTRIDGE TYPE DOES NOT SUPPORT EXTERNAL RAM" << '\n';
     }
     
     if(type == MapperType::MBC2 && header.ram_size != 0x00){
-        throw std::runtime_error("INVALID MBC2 RAM SIZE");
+        std::cerr << "WARNING: INVALID MBC2 RAM SIZE" << '\n';
     }
     
     if(game_rom.byte_string.size() != rom_size){
-        throw std::runtime_error("ROM FILE DOES NOT MATCH HEADER");
+        std::cerr << "WARNING: ROM FILE DOES NOT MATCH HEADER" << '\n';
     }
     
     if(header.nintendo_logo != OfficialNintendoLogo){
@@ -71,9 +73,6 @@ std::uint8_t CartridgeImage::read_rom(std::size_t address) const {
     return game_rom.byte_string[address];
 }
 
-
-
-
 std::uint8_t ROM_ONLY_Cartridge::read(std::uint16_t address){
     if(address <= 0x7FFF){
         return read_rom(address);
@@ -83,8 +82,13 @@ std::uint8_t ROM_ONLY_Cartridge::read(std::uint16_t address){
         if(external_ram.empty()){
             return 0xFF;
         }
-
-        return external_ram[address - 0xA000];
+        
+        std::size_t index = address - 0xA000;
+        if(index >= external_ram.size()){
+            return 0xFF;
+        }
+        
+        return external_ram[index];
     }
 
     return 0xFF;
@@ -93,7 +97,10 @@ std::uint8_t ROM_ONLY_Cartridge::read(std::uint16_t address){
 bool ROM_ONLY_Cartridge::write(std::uint16_t address, std::uint8_t value){
     if(address >= 0xA000 && address <= 0xBFFF){
         if(!external_ram.empty()){
-            external_ram[address - 0xA000] = value;
+            std::size_t index = address - 0xA000;
+            if(index < external_ram.size()){
+                external_ram[index] = value;
+            }
         }
     }
     return true;
@@ -105,7 +112,9 @@ std::uint8_t MBC1_Cartridge::read(std::uint16_t address){
         case MemoryRegions::ROM_BANK_0:{
             std::size_t bank = 0;
             if(banking_mode == 1){
-                bank = bank_upper << 5;
+                if(total_rom_banks != 0){
+                    bank = (bank_upper << 5) % total_rom_banks;
+                }
             }
             return read_rom(bank * 0x4000 + address);
         }
@@ -122,9 +131,9 @@ std::uint8_t MBC1_Cartridge::read(std::uint16_t address){
             
             std::size_t bank = get_ram_bank();
             std::size_t offset = address - 0xA000;
-            std::size_t index = bank * 0x2000 + offset;
+            std::size_t index = (bank * 0x2000 + offset) % external_ram.size();
             
-            if(index >= external_ram.size()){
+            if(external_ram.empty()){
                 return 0xFF;
             }
             
@@ -156,7 +165,7 @@ bool MBC1_Cartridge::write(std::uint16_t address, std::uint8_t value){
         
         std::size_t bank = get_ram_bank();
         std::size_t offset = address - 0xA000;
-        std::size_t index = bank * 0x2000 + offset;
+        std::size_t index = (bank * 0x2000 + offset) % external_ram.size();
         
         if(index < external_ram.size()){
             external_ram[index] = value;
@@ -187,7 +196,8 @@ std::uint8_t MBC2_Cartridge::read(std::uint16_t address){
     }
 
     if(address <= 0x7FFF){
-        std::size_t index = rom_bank * 0x4000 + (address - 0x4000);
+        std::size_t bank = rom_bank % total_rom_banks;
+        std::size_t index = bank * 0x4000 + (address - 0x4000);
 
         if(index >= game_rom.byte_string.size()){
             return 0xFF;
@@ -202,7 +212,7 @@ std::uint8_t MBC2_Cartridge::read(std::uint16_t address){
         }
         std::size_t index = address & 0x01FF;
 
-        return 0xF0 | internal_ram[index];
+        return 0xF0 | (internal_ram[index] & 0x0F);
     }
     return 0xFF;
 }
@@ -237,18 +247,23 @@ std::unique_ptr<CartridgeImage> MakeCartridge(const char* filepath){
     CartridgeData temp_data(filepath);
     switch(temp_data.type){
         case MapperType::ROM_ONLY:
+            std::cout << "ROM_ONLY CARTRIDGE" << '\n';
             return std::make_unique<ROM_ONLY_Cartridge>(std::move(temp_data));
             
         case MapperType::MBC1:
+            std::cout << "MBC1 CARTRIDGE" << '\n';
             return std::make_unique<MBC1_Cartridge>(std::move(temp_data));
             
         case MapperType::MBC2:
+            std::cout << "MBC2 Cartridge" << '\n';
             return std::make_unique<MBC2_Cartridge>(std::move(temp_data));
             
         case MapperType::MBC3:
+            std::cout << "MBC3 Cartridge" << '\n';
             return std::make_unique<MBC3_Cartridge>(std::move(temp_data));
             
         case MapperType::MBC5:
+            std::cout << "MBC5 Cartridge" << '\n';
             return std::make_unique<MBC5_Cartridge>(std::move(temp_data));
             
         default:

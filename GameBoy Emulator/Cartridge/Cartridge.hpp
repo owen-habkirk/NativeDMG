@@ -90,6 +90,9 @@ protected:
     
     std::uint8_t read_rom(std::size_t address) const;
     
+    std::size_t total_rom_banks;
+    std::size_t total_ram_banks;
+    
 public:
     explicit CartridgeImage(const char* filepath);
     virtual ~CartridgeImage() = default;
@@ -118,7 +121,7 @@ public:
     
     std::uint8_t read(std::uint16_t address) override;
     bool write(std::uint16_t address, std::uint8_t value) override;
-    MemoryRegions find_bank(std::uint16_t address) override;
+    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'ROM_ONLY_Cartridge::find_bank' YET"); };
 };
 
 class MBC1_Cartridge : public CartridgeImage{
@@ -166,7 +169,7 @@ public:
     
     std::uint8_t read(std::uint16_t address) override;
     bool write(std::uint16_t address, std::uint8_t value) override;
-    MemoryRegions find_bank(std::uint16_t address) override;
+    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC2_Cartridge::find_bank' YET"); };
 };
 
 class MBC3_Cartridge : public CartridgeImage{
@@ -174,9 +177,9 @@ public:
     explicit MBC3_Cartridge(const CartridgeData& data): CartridgeImage(data.filepath){};
     ~MBC3_Cartridge() = default;
     
-    std::uint8_t read(std::uint16_t address) override;
-    bool write(std::uint16_t address, std::uint8_t value) override;
-    MemoryRegions find_bank(std::uint16_t address) override;
+    std::uint8_t read(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC3_Cartridge::read' YET"); };
+    bool write(std::uint16_t address, std::uint8_t value) override { throw std::runtime_error("DO NOT USE 'MBC3_Cartridge::write' YET"); };
+    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC3_Cartridge::find_bank' YET"); };
 };
 
 class MBC5_Cartridge : public CartridgeImage{
@@ -184,9 +187,9 @@ public:
     explicit MBC5_Cartridge(const CartridgeData& data): CartridgeImage(data.filepath){};
     ~MBC5_Cartridge() = default;
     
-    std::uint8_t read(std::uint16_t address) override;
-    bool write(std::uint16_t address, std::uint8_t value) override;
-    MemoryRegions find_bank(std::uint16_t address) override;
+    std::uint8_t read(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC5_Cartridge::read' YET"); };
+    bool write(std::uint16_t address, std::uint8_t value) override { throw std::runtime_error("DO NOT USE 'MBC5_Cartridge::write' YET"); };
+    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC5_Cartridge::find_bank' YET"); };
 };
 
 //This is what ill use in other files to make a cartridge object
