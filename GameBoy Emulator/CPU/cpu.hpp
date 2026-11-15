@@ -75,11 +75,23 @@ private:
     CPU_Flags flags;
     Bus& memory;
     
+
+    void RLC(std::uint16_t opcode);
+    void RRC(std::uint16_t opcode);
+    void RL(std::uint16_t opcode);
+    void RR(std::uint16_t opcode);
+    
+    void SLA(std::uint16_t opcode);
+    void SRA(std::uint16_t opcode);
+    void SRL(std::uint16_t opcode);
     
 public:
     CPU(Bus& bus) : flags(registers), memory(bus) {}
     
     void executeInstruction();
+    
+    void rotate(std::uint16_t opcode);
+    void shift(std::uint16_t opcode);
     
     void executeCBOpcode(std::uint8_t opcode);
     
