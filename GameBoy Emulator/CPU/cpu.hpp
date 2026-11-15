@@ -75,7 +75,7 @@ private:
     CPU_Flags flags;
     Bus& memory;
     
-
+private:
     void RLC(std::uint16_t opcode);
     void RRC(std::uint16_t opcode);
     void RL(std::uint16_t opcode);
@@ -85,15 +85,15 @@ private:
     void SRA(std::uint16_t opcode);
     void SRL(std::uint16_t opcode);
     
-public:
-    CPU(Bus& bus) : flags(registers), memory(bus) {}
-    
-    void executeInstruction();
-    
     void rotate(std::uint16_t opcode);
     void shift(std::uint16_t opcode);
+    void swap(std::uint16_t opcode);
+    void bit(std::uint16_t opcode);
+    void res(std::uint16_t opcode);
+    void set(std::uint16_t opcode);
     
-    void executeCBOpcode(std::uint8_t opcode);
+private:
+    void executeCBOpcode(std::uint16_t opcode);
     
     void execute8BitLoads(std::uint8_t opcode);
     void execute16BitLoads(std::uint8_t opcode);
@@ -106,6 +106,11 @@ public:
     void executeReturns(std::uint8_t opcode);
     
     void executeStackOperations(std::uint8_t opcode);
+    
+public:
+    CPU(Bus& bus) : flags(registers), memory(bus) {}
+    
+    void executeInstruction();
     
     std::uint8_t fetch8();
     std::uint16_t fetch16();
