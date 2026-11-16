@@ -30,11 +30,13 @@ struct CPU_Registers{
         struct{ std::uint8_t l; std::uint8_t h; };
     };
     
-    std::uint16_t SP; // stack pointer
-    std::uint16_t PC; // program counter
+    std::uint16_t sp; // stack pointer
+    std::uint16_t pc; // program counter
     
     bool IME_state;
     bool halted;
+    
+    
     
 };
 
@@ -93,10 +95,17 @@ private:
     void set(std::uint16_t opcode);
     
 private:
+    void write_r16_sp(std::uint8_t index, std::uint16_t value);
+    std::uint16_t read_r16_af(std::uint8_t index);
+    void write_r16_af(std::uint8_t index, std::uint16_t value);
+    void push16(std::uint16_t value);
+    std::uint16_t pop16();
+    
+private:
     void executeCBOpcode(std::uint16_t opcode);
     
-    void execute8BitLoads(std::uint8_t opcode);
-    void execute16BitLoads(std::uint8_t opcode);
+    bool execute8BitLoads(std::uint8_t opcode);
+    bool execute16BitLoads(std::uint8_t opcode);
     
     void executeArithmetic(std::uint8_t opcode);
     void executeBitwise(std::uint8_t opcode);
@@ -107,11 +116,18 @@ private:
     
     void executeStackOperations(std::uint8_t opcode);
     
+    void write_r8(std::uint8_t index, std::uint8_t value);
+    std::uint8_t read_r8(std::uint8_t index);
+    
+    
+    void write16(std::uint16_t address, std::uint16_t value);
+    std::uint8_t fetch8();
+    std::uint16_t fetch16();
+    
 public:
     CPU(Bus& bus) : flags(registers), memory(bus) {}
     
     void executeInstruction();
     
-    std::uint8_t fetch8();
-    std::uint16_t fetch16();
+
 };
