@@ -94,12 +94,25 @@ private:
     void res(std::uint16_t opcode);
     void set(std::uint16_t opcode);
     
+    
 private:
     void write_r16_sp(std::uint8_t index, std::uint16_t value);
     std::uint16_t read_r16_af(std::uint8_t index);
     void write_r16_af(std::uint8_t index, std::uint16_t value);
     void push16(std::uint16_t value);
     std::uint16_t pop16();
+    
+
+    void ADD(std::uint8_t opcode);
+    void ADC(std::uint8_t opcode);
+    void SUB(std::uint8_t opcode);
+    void SBC(std::uint8_t opcode);
+    
+    void AND(std::uint8_t value);
+    void XOR(std::uint8_t value);
+    void OR(std::uint8_t value);
+    void CPL();
+    
     
 private:
     void executeCBOpcode(std::uint16_t opcode);

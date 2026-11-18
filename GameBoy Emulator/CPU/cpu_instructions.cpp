@@ -99,3 +99,162 @@ bool CPU::execute16BitLoads(std::uint8_t opcode){
     
     return false;
 }
+
+void CPU::ADD(std::uint8_t operand){
+    std::uint16_t result = registers.a + operand;
+    
+    flags.set_Z((result & 0xFF) == 0);
+    flags.set_N(false);
+    flags.set_H((((registers.a & 0xF) + (operand & 0xF)) & 0x10) != 0);
+    flags.set_C(result > 0xFF);
+    
+    registers.a = result & 0xFF;
+}
+
+void CPU::ADC(std::uint8_t operand){
+    std::uint16_t result = registers.a + operand + flags.get_C();
+    
+    flags.set_Z((result & 0xFF) == 0);
+    flags.set_N(false);
+    flags.set_H((((registers.a & 0xF) + (operand & 0xF) + flags.get_C()) & 0x10) != 0);
+    flags.set_C(result > 0xFF);
+    
+    registers.a = result & 0xFF;
+}
+
+void CPU::SUB(std::uint8_t operand){
+    std::int16_t result = registers.a - operand;
+    
+    flags.set_Z((result & 0xFF) == 0);
+    flags.set_N(true);
+    flags.set_H((((registers.a & 0xF) - (operand & 0xF)) & 0x10) != 0);
+    flags.set_C(result < 0);
+    
+    registers.a = result & 0xFF;
+}
+
+void CPU::SBC(std::uint8_t operand){
+    std::int16_t result = registers.a - operand - flags.get_C();
+    
+    flags.set_Z((result & 0xFF) == 0);
+    flags.set_N(true);
+    flags.set_H((((registers.a & 0xF) - (operand & 0xF) - flags.get_C()) & 0x10) != 0);
+    flags.set_C(result < 0);
+    
+    registers.a = result & 0xFF;
+}
+
+void CPU::executeArithmetic(std::uint8_t opcode){
+    switch(opcode){
+        case 0x80: ADD(registers.b); break;
+        case 0x81: ADD(registers.c); break;
+        case 0x82: ADD(registers.d); break;
+        case 0x83: ADD(registers.e); break;
+        case 0x84: ADD(registers.h); break;
+        case 0x85: ADD(registers.l); break;
+        case 0x86: ADD(memory.read(registers.hl)); break;
+        case 0x87: ADD(registers.a); break;
+            
+        case 0x88: ADC(registers.b); break;
+        case 0x89: ADC(registers.c); break;
+        case 0x8A: ADC(registers.d); break;
+        case 0x8B: ADC(registers.e); break;
+        case 0x8C: ADC(registers.h); break;
+        case 0x8D: ADC(registers.l); break;
+        case 0x8E: ADC(memory.read(registers.hl)); break;
+        case 0x8F: ADC(registers.a); break;
+            
+        case 0x90: SUB(registers.b); break;
+        case 0x91: SUB(registers.c); break;
+        case 0x92: SUB(registers.d); break;
+        case 0x93: SUB(registers.e); break;
+        case 0x94: SUB(registers.h); break;
+        case 0x95: SUB(registers.l); break;
+        case 0x96: SUB(memory.read(registers.hl)); break;
+        case 0x97: SUB(registers.a); break;
+            
+        case 0x98: SBC(registers.b); break;
+        case 0x99: SBC(registers.c); break;
+        case 0x9A: SBC(registers.d); break;
+        case 0x9B: SBC(registers.e); break;
+        case 0x9C: SBC(registers.h); break;
+        case 0x9D: SBC(registers.l); break;
+        case 0x9E: SBC(memory.read(registers.hl)); break;
+        case 0x9F: SBC(registers.a); break;
+            
+        case 0xC6: ADD(fetch8()); break;
+        case 0xCE: ADC(fetch8()); break;
+        case 0xD6: SUB(fetch8()); break;
+        case 0xDE: SBC(fetch8()); break;
+    }
+}
+
+void CPU::AND(std::uint8_t value){
+    registers.a &= value;
+    
+    flags.set_Z(registers.a == 0);
+    flags.set_N(false);
+    flags.set_H(true);
+    flags.set_C(false);
+}
+
+void CPU::OR(std::uint8_t value){
+    registers.a |= value;
+    
+    flags.set_Z(registers.a == 0);
+    flags.set_N(false);
+    flags.set_H(false);
+    flags.set_C(false);
+}
+
+void CPU::XOR(std::uint8_t value){
+    registers.a ^= value;
+    
+    flags.set_Z(registers.a == 0);
+    flags.set_N(false);
+    flags.set_H(false);
+    flags.set_C(false);
+}
+
+void CPU::CPL(){
+    registers.a = ~registers.a;
+    
+    flags.set_N(true);
+    flags.set_H(true);
+}
+
+void CPU::executeBitwise(std::uint8_t opcode){
+    switch(opcode){
+        case 0xA0: AND(registers.b); break;
+        case 0xA1: AND(registers.c); break;
+        case 0xA2: AND(registers.d); break;
+        case 0xA3: AND(registers.e); break;
+        case 0xA4: AND(registers.h); break;
+        case 0xA5: AND(registers.l); break;
+        case 0xA6: AND(memory.read(registers.hl)); break;
+        case 0xA7: AND(registers.a); break;
+        case 0xE6: AND(fetch8()); break;
+            
+        case 0xA8: XOR(registers.b); break;
+        case 0xA9: XOR(registers.c); break;
+        case 0xAA: XOR(registers.d); break;
+        case 0xAB: XOR(registers.e); break;
+        case 0xAC: XOR(registers.h); break;
+        case 0xAD: XOR(registers.l); break;
+        case 0xAE: XOR(memory.read(registers.hl)); break;
+        case 0xAF: XOR(registers.a); break;
+        case 0xEE: XOR(fetch8()); break;
+            
+        case 0xB0: OR(registers.b); break;
+        case 0xB1: OR(registers.c); break;
+        case 0xB2: OR(registers.d); break;
+        case 0xB3: OR(registers.e); break;
+        case 0xB4: OR(registers.h); break;
+        case 0xB5: OR(registers.l); break;
+        case 0xB6: OR(memory.read(registers.hl)); break;
+        case 0xB7: OR(registers.a); break;
+        case 0xF6: OR(fetch8()); break;
+            
+        case 0x2F: CPL();
+    }
+}
