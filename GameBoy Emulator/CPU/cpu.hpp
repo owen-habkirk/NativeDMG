@@ -36,8 +36,6 @@ struct CPU_Registers{
     bool IME_state;
     bool halted;
     
-    
-    
 };
 
 class CPU_Flags{
@@ -113,6 +111,14 @@ private:
     void OR(std::uint8_t value);
     void CPL();
     
+    void JR(bool value);
+    void JP(bool value);
+    void CALL(bool value);
+    void RST(std::uint16_t target);
+    void RET(bool value);
+    void RETI(bool value);
+    
+    std::uint16_t addSPSigned(std::int8_t offset);
     
 private:
     void executeCBOpcode(std::uint16_t opcode);
@@ -141,6 +147,4 @@ public:
     CPU(Bus& bus) : flags(registers), memory(bus) {}
     
     void executeInstruction();
-    
-
 };

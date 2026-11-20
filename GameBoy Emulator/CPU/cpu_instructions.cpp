@@ -258,3 +258,147 @@ void CPU::executeBitwise(std::uint8_t opcode){
         case 0x2F: CPL();
     }
 }
+
+void CPU::JR(bool value){
+    std::int8_t offset = static_cast<std::int8_t>(memory.read(registers.pc++));
+    
+    if(value){
+        registers.pc += offset;
+    }
+}
+
+void CPU::JP(bool value){
+    std::uint8_t lo = memory.read(registers.pc++);
+    std::uint8_t hi = memory.read(registers.pc++);
+    std::uint16_t target = (static_cast<std::uint16_t>(hi) << 8) | lo;
+    
+    if(value){
+        registers.pc = target;
+    }
+}
+
+void CPU::CALL(bool value){
+    std::uint8_t lo = memory.read(registers.pc++);
+    std::uint8_t hi = memory.read(registers.pc++);
+    std::uint16_t target = (static_cast<std::uint16_t>(hi) << 8) | lo;
+    
+    if(value){
+        push16(registers.pc);
+        registers.pc = target;
+    }
+}
+
+void CPU::RST(std::uint16_t target){
+    push16(registers.pc);
+    registers.pc = target;
+}
+
+void CPU::RET(bool value){
+    if(value){
+        registers.pc = pop16();
+    }
+}
+
+void CPU::RETI(bool value){
+    RET(value);
+    registers.IME_state = true;
+}
+
+void CPU::executeJumps(std::uint8_t opcode){
+    switch(opcode){
+        case 0x18: JR(true);            break;
+        case 0x20: JR(!flags.get_Z());  break;
+        case 0x28: JR(flags.get_Z());   break;
+        case 0x30: JR(!flags.get_C());  break;
+        case 0x38: JR(flags.get_C());   break;
+            
+        case 0xC3: JP(true);            break;
+        case 0xC2: JP(!flags.get_Z());  break;
+        case 0xCA: JP(flags.get_Z());   break;
+        case 0xD2: JP(!flags.get_C());  break;
+        case 0xDA: JP(flags.get_C());   break;
+            
+        case 0xE9: registers.pc = registers.hl; break;
+    }
+}
+
+void CPU::executeCalls(std::uint8_t opcode){
+    switch(opcode){
+        case 0xCD: CALL(true);              break;
+        case 0xC4: CALL(!flags.get_Z());    break;
+        case 0xCC: CALL(flags.get_Z());     break;
+        case 0xD4: CALL(!flags.get_C());    break;
+        case 0xDC: CALL(flags.get_C());     break;
+            
+        case 0xC7: RST(0x0000); break;
+        case 0xCF: RST(0x0008); break;
+        case 0xD7: RST(0x0010); break;
+        case 0xDF: RST(0x0018); break;
+        case 0xE7: RST(0x0020); break;
+        case 0xEF: RST(0x0028); break;
+        case 0xF7: RST(0x0030); break;
+        case 0xFF: RST(0x0038); break;
+    }
+}
+
+void CPU::executeReturns(std::uint8_t opcode){
+    switch(opcode){
+        case 0xC9: RET(true);               break;
+        case 0xC0: RET(!flags.get_Z());     break;
+        case 0xC8: RET(flags.get_Z());      break;
+        case 0xD0: RET(!flags.get_C());     break;
+        case 0xD8: RET(flags.get_C());      break;
+            
+        case 0xD9: RETI(true); break;
+    }
+}
+
+std::uint16_t CPU::addSPSigned(std::int8_t offset){
+    std::uint16_t sp = registers.sp;
+    std::uint16_t result = sp + offset;
+
+    flags.set_Z(false);
+    flags.set_N(false);
+    flags.set_H(((sp ^ offset ^ result) & 0x10) != 0);
+    flags.set_C(((sp ^ offset ^ result) & 0x100) != 0);
+
+    return result;
+}
+
+void CPU::executeStackOperations(std::uint8_t opcode){
+    switch(opcode){
+        case 0xC5: push16(registers.bc); break;
+        case 0xD5: push16(registers.de); break;
+        case 0xE5: push16(registers.hl); break;
+        case 0xF5: push16(registers.af); break;
+
+        case 0xC1: registers.bc = pop16(); break;
+        case 0xD1: registers.de = pop16(); break;
+        case 0xE1: registers.hl = pop16(); break;
+        case 0xF1: registers.af = pop16() & 0xFFF0; break;
+
+        case 0x31: registers.sp = fetch16(); break;
+        case 0x08: write16(fetch16(), registers.sp); break;
+        case 0xF9: registers.sp = registers.hl; break;
+        case 0xE8: registers.sp = addSPSigned(static_cast<std::int8_t>(fetch8())); break;
+        case 0xF8: registers.hl = addSPSigned(static_cast<std::int8_t>(fetch8())); break;
+
+        case 0xCD: CALL(true); break;
+        case 0xC4: CALL(!flags.get_Z()); break;
+        case 0xCC: CALL(flags.get_Z()); break;
+        case 0xD4: CALL(!flags.get_C()); break;
+        case 0xDC: CALL(flags.get_C()); break;
+
+        case 0xC9: registers.pc = pop16(); break;
+        case 0xD9: registers.pc = pop16(); registers.IME_state = true; break;
+        case 0xC0: if (!flags.get_Z()) registers.pc = pop16(); break;
+        case 0xC8: if (flags.get_Z())  registers.pc = pop16(); break;
+        case 0xD0: if (!flags.get_C()) registers.pc = pop16(); break;
+        case 0xD8: if (flags.get_C())  registers.pc = pop16(); break;
+
+        case 0xC7: case 0xCF: case 0xD7: case 0xDF:
+        case 0xE7: case 0xEF: case 0xF7: case 0xFF:
+            RST(opcode - 0xC7);
+            break;
+    }
+}
