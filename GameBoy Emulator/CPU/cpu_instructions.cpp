@@ -6,6 +6,7 @@
 //
 
 #include "cpu.hpp"
+#include <iostream>
 
 bool CPU::execute8BitLoads(std::uint8_t opcode){
     if((opcode & 0xC0) == 0x40 && opcode != 0x76){
@@ -37,15 +38,23 @@ bool CPU::execute8BitLoads(std::uint8_t opcode){
         case 0xE2: memory.write(0xFF00 | registers.c, registers.a); return true;
         case 0xF2: registers.a = memory.read(0xFF00 | registers.c); return true;
             
-        case 0xEA:{
-            std::uint8_t value_1 = fetch8();
-            std::uint8_t value_2 = fetch8();
-            std::uint16_t address = value_1 | (value_2 << 8);
+        case 0xEA: {
+            std::uint16_t address = fetch16();
+
+            if(address == 0xFF01 || address == 0xFF02) {
+                std::cout << "\nPC: " << std::hex << registers.pc
+                          << " A: " << (int)registers.a
+                          << " ADDRESS: " << address
+                          << std::dec << '\n';
+            }
+
             memory.write(address, registers.a);
             return true;
         }
         case 0xFA:{
-            std::uint16_t address = fetch8() | (fetch8() << 8);
+            std::uint8_t value_1 = fetch8();
+            std::uint8_t value_2 = fetch8();
+            std::uint16_t address = value_1 | (value_2 << 8);
             registers.a = memory.read(address);
             return true;
         }
@@ -144,8 +153,167 @@ void CPU::SBC(std::uint8_t operand){
     registers.a = result & 0xFF;
 }
 
+void CPU::INC16(std::uint8_t opcode){
+    switch(opcode){
+        case 0x03: registers.bc += 1; break;
+        case 0x13: registers.de += 1; break;
+        case 0x23: registers.hl += 1; break;
+        case 0x33: registers.sp += 1; break;
+    }
+}
+
+void CPU::INC8(std::uint8_t opcode){
+    auto inc = [this](std::uint8_t value) -> std::uint8_t{
+        std::uint8_t result = value + 1;
+        
+        flags.set_Z(result == 0x00);
+        flags.set_N(false);
+        flags.set_H((value & 0x0F) == 0x0F);
+        
+        return result;
+    };
+    
+    switch(opcode){
+        case 0x04: registers.b = inc(registers.b); break;
+        case 0x0C: registers.c = inc(registers.c); break;
+        case 0x14: registers.d = inc(registers.d); break;
+        case 0x1C: registers.e = inc(registers.e); break;
+        case 0x24: registers.h = inc(registers.h); break;
+        case 0x2C: registers.l = inc(registers.l); break;
+        case 0x34:{
+            std::uint8_t value = memory.read(registers.hl);
+            memory.write(registers.hl, inc(value));
+            break;
+        }
+        case 0x3C: registers.a = inc(registers.a); break;
+    }
+}
+
+void CPU::DEC16(std::uint8_t opcode){
+    switch(opcode){
+        case 0x0B: registers.bc -= 1; break;
+        case 0x1B: registers.de -= 1; break;
+        case 0x2B: registers.hl -= 1; break;
+        case 0x3B: registers.sp -= 1; break;
+    }
+}
+
+void CPU::DEC8(std::uint8_t opcode){
+    auto dec = [this](std::uint8_t value) -> std::uint8_t{
+        std::uint8_t result = value - 1;
+        
+        flags.set_Z(result == 0x00);
+        flags.set_N(true);
+        flags.set_H((value & 0x0F) == 0x00);
+        
+        return result;
+    };
+    
+    switch(opcode){
+        case 0x05: registers.b = dec(registers.b); break;
+        case 0x0D: registers.c = dec(registers.c); break;
+        case 0x15: registers.d = dec(registers.d); break;
+        case 0x1D: registers.e = dec(registers.e); break;
+        case 0x25: registers.h = dec(registers.h); break;
+        case 0x2D: registers.l = dec(registers.l); break;
+        case 0x35:{
+            std::uint8_t value = memory.read(registers.hl);
+            memory.write(registers.hl, dec(value));
+            break;
+        }
+        case 0x3D: registers.a = dec(registers.a); break;
+    }
+}
+
+void CPU::ADD_HL16(std::uint16_t value){
+    std::uint32_t result = registers.hl + value;
+    
+    flags.set_N(false);
+    flags.set_H(((registers.hl & 0x0FFF) + (value & 0x0FFF)) & 0x1000);
+    flags.set_C(result > 0xFFFF);
+    
+    registers.hl = static_cast<std::uint16_t>(result);
+}
+
+void CPU::DAA(){
+    std::uint16_t a = registers.a;
+        bool carry = flags.get_C();
+
+        if(!flags.get_N()){
+            if(flags.get_H() || (a & 0x0F) > 9){
+                a += 0x06;
+            }
+            if(carry || a > 0x99){
+                a += 0x60;
+                carry = true;
+            }
+        }else{
+            if(flags.get_H()){
+                a = (a - 0x06) & 0xFF;
+            }
+            if(carry){
+                a -= 0x60;
+            }
+        }
+
+        flags.set_Z((a & 0xFF) == 0);
+        flags.set_H(false);
+        flags.set_C(carry);
+
+        registers.a = static_cast<std::uint8_t>(a);
+}
+
+void CPU::SCF(){
+    flags.set_N(false);
+    flags.set_H(false);
+    flags.set_C(true);
+}
+
+void CPU::CCF(){
+    flags.set_N(false);
+    flags.set_H(false);
+    flags.set_C(!flags.get_C());
+}
+
 void CPU::executeArithmetic(std::uint8_t opcode){
     switch(opcode){
+        case 0x03: INC16(opcode); break;
+        case 0x13: INC16(opcode); break;
+        case 0x23: INC16(opcode); break;
+        case 0x33: INC16(opcode); break;
+            
+        case 0x04: INC8(opcode); break;
+        case 0x0C: INC8(opcode); break;
+        case 0x14: INC8(opcode); break;
+        case 0x1C: INC8(opcode); break;
+        case 0x24: INC8(opcode); break;
+        case 0x2C: INC8(opcode); break;
+        case 0x34: INC8(opcode); break;
+        case 0x3C: INC8(opcode); break;
+            
+        case 0x05: DEC8(opcode); break;
+        case 0x0D: DEC8(opcode); break;
+        case 0x15: DEC8(opcode); break;
+        case 0x1D: DEC8(opcode); break;
+        case 0x25: DEC8(opcode); break;
+        case 0x2D: DEC8(opcode); break;
+        case 0x35: DEC8(opcode); break;
+        case 0x3D: DEC8(opcode); break;
+            
+        case 0x0B: DEC16(opcode); break;
+        case 0x1B: DEC16(opcode); break;
+        case 0x2B: DEC16(opcode); break;
+        case 0x3B: DEC16(opcode); break;
+            
+        case 0x09: ADD_HL16(registers.bc); break;
+        case 0x19: ADD_HL16(registers.de); break;
+        case 0x29: ADD_HL16(registers.hl); break;
+        case 0x39: ADD_HL16(registers.sp); break;
+            
+        case 0x27: DAA(); break;
+        case 0x37: SCF(); break;
+        case 0x3F: CCF(); break;
+            
         case 0x80: ADD(registers.b); break;
         case 0x81: ADD(registers.c); break;
         case 0x82: ADD(registers.d); break;
@@ -186,6 +354,15 @@ void CPU::executeArithmetic(std::uint8_t opcode){
         case 0xCE: ADC(fetch8()); break;
         case 0xD6: SUB(fetch8()); break;
         case 0xDE: SBC(fetch8()); break;
+            
+        case 0xFE:{
+            std::uint8_t value = fetch8();
+            flags.set_Z(registers.a == value);
+            flags.set_N(true);
+            flags.set_H((registers.a & 0x0F) < (value & 0x0F));
+            flags.set_C(registers.a < value);
+            break;
+        }
     }
 }
 
@@ -275,6 +452,9 @@ void CPU::JP(bool value){
     if(value){
         registers.pc = target;
     }
+    
+    std::cout << "JP TARGET: "
+              << std::hex << target << '\n';
 }
 
 void CPU::CALL(bool value){

@@ -28,5 +28,5 @@ public:
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
     
     std::uint8_t read(std::uint16_t address);
-    bool write(std::uint16_t address, std::uint8_t value);
+    void write(std::uint16_t address, std::uint8_t value);
 };

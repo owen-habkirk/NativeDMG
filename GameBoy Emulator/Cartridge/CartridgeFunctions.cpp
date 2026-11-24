@@ -45,6 +45,24 @@ Rom load_rom(const char* filepath){
     
     PRINT("SUCESSFUL ROM LOAD");
     
+    std::cout << "ROM SIZE: "
+              << temp_rom.byte_string.size()
+              << "\n";
+
+    std::cout << std::hex;
+
+    for(int i = 0; i < 16; i++){
+        std::cout << (int)temp_rom.byte_string[i] << " ";
+    }
+
+    std::cout << std::dec << "\n";
+    
+    for(int i = 0x100; i < 0x150; i++) {
+        std::cout << std::hex
+                  << (int)temp_rom.byte_string[i] << " ";
+    }
+    std::cout << std::endl;
+    
     return temp_rom;
 }
 

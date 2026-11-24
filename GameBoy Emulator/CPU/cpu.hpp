@@ -9,33 +9,31 @@
 #include "../Memory Bus/bus.hpp"
 
 struct CPU_Registers{
-    
     union{
-        std::uint16_t af; // Main accumalator, flags register
+        std::uint16_t af = 0x01B0;
         struct{ std::uint8_t f; std::uint8_t a; };
     };
     
     union{
-        std::uint16_t bc; // General purpose
+        std::uint16_t bc = 0x0013;
         struct{ std::uint8_t c; std::uint8_t b; };
     };
     
     union{
-        std::uint16_t de; // General Purpose
+        std::uint16_t de = 0x00D8;
         struct{ std::uint8_t e; std::uint8_t d; };
     };
     
     union{
-        std::uint16_t hl; // General purpose
+        std::uint16_t hl = 0x014D;
         struct{ std::uint8_t l; std::uint8_t h; };
     };
     
-    std::uint16_t sp; // stack pointer
-    std::uint16_t pc; // program counter
+    std::uint16_t sp = 0xFFFE;
+    std::uint16_t pc = 0x0100;
     
-    bool IME_state;
-    bool halted;
-    
+    bool IME_state = false;
+    bool halted = false;
 };
 
 class CPU_Flags{
@@ -106,6 +104,15 @@ private:
     void SUB(std::uint8_t opcode);
     void SBC(std::uint8_t opcode);
     
+    void INC16(std::uint8_t opcode);
+    void INC8(std::uint8_t opcode);
+    void DEC16(std::uint8_t opcode);
+    void DEC8(std::uint8_t opcode);
+    void ADD_HL16(std::uint16_t value);
+    void DAA();
+    void SCF();
+    void CCF();
+    
     void AND(std::uint8_t value);
     void XOR(std::uint8_t value);
     void OR(std::uint8_t value);
@@ -147,4 +154,8 @@ public:
     CPU(Bus& bus) : flags(registers), memory(bus) {}
     
     void executeInstruction();
+    
+    const CPU_Registers getRegisters() const {
+        return registers;
+    }
 };
