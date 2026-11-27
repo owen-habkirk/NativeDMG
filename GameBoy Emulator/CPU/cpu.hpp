@@ -32,8 +32,6 @@ struct CPU_Registers{
     std::uint16_t sp = 0xFFFE;
     std::uint16_t pc = 0x0100;
     
-    bool IME_state = false;
-    bool halted = false;
 };
 
 class CPU_Flags{
@@ -67,11 +65,18 @@ public:
 };
 
 
+
+
 class CPU{
 private:
     CPU_Registers registers;
     CPU_Flags flags;
     Bus& memory;
+    interruptController& interrupts;
+
+    std::uint8_t imeEnableDelay = 0;
+    bool halted = false;
+    bool haltBug = false;
     
 private:
     void RLC(std::uint16_t opcode);
@@ -113,35 +118,46 @@ private:
     void SCF();
     void CCF();
     
+    void CP(std::uint8_t opcode);
+    
     void AND(std::uint8_t value);
     void XOR(std::uint8_t value);
     void OR(std::uint8_t value);
     void CPL();
     
-    void JR(bool value);
-    void JP(bool value);
-    void CALL(bool value);
+    void RLCA();
+    void RRCA();
+    void RLA();
+    void RRA();
+    
+    void ADD_SP();
+    
+    bool JR(bool value);
+    bool JP(bool value);
+    bool CALL(bool value);
     void RST(std::uint16_t target);
-    void RET(bool value);
-    void RETI(bool value);
+    bool RET(bool value);
+    bool RETI(bool value);
     
     std::uint16_t addSPSigned(std::int8_t offset);
     
 private:
-    void executeCBOpcode(std::uint16_t opcode);
+    int executeCBOpcode(std::uint16_t opcode);
+    bool handleInterrupts();
     
+private:
     bool execute8BitLoads(std::uint8_t opcode);
     bool execute16BitLoads(std::uint8_t opcode);
     
     void executeArithmetic(std::uint8_t opcode);
     void executeBitwise(std::uint8_t opcode);
     
-    void executeJumps(std::uint8_t opcode);
-    void executeCalls(std::uint8_t opcode);
-    void executeReturns(std::uint8_t opcode);
+    bool executeJumps(std::uint8_t opcode);
+    bool executeCalls(std::uint8_t opcode);
+    bool executeReturns(std::uint8_t opcode);
     
     void executeStackOperations(std::uint8_t opcode);
-    
+
     void write_r8(std::uint8_t index, std::uint8_t value);
     std::uint8_t read_r8(std::uint8_t index);
     
@@ -151,9 +167,9 @@ private:
     std::uint16_t fetch16();
     
 public:
-    CPU(Bus& bus) : flags(registers), memory(bus) {}
+    CPU(Bus& bus) : flags(registers), memory(bus), interrupts(bus.interrupts) {}
     
-    void executeInstruction();
+    int executeInstruction();
     
     const CPU_Registers getRegisters() const {
         return registers;

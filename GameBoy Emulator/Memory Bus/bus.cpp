@@ -8,6 +8,8 @@
 #include <iostream>
 
 std::uint8_t Bus::read(std::uint16_t address){
+    if(address == 0xFF0F){ return interrupts.read_IF(); }
+    if(address == 0xFFFF){ return interrupts.IE; }
     if(address >= 0x0000 && address <= 0x7FFF){
         return cartridge->read(address);
     }else if(address >= 0x8000 && address <= 0x9FFF){
@@ -24,17 +26,26 @@ std::uint8_t Bus::read(std::uint16_t address){
         return 0x00;
     }else if(address >= 0xFF00 && address <= 0xFF7F){
         if(address == 0xFF44){
+            //once ppu added this returns the current ly
             return 0x90;
         }
         return ioRegisters[address - 0xFF00];
     }else if(address >= 0xFF80 && address <= 0xFFFE){
         return hram[address - 0xFF80];
     }else{ //(address == 0xFFFF)
-        return interruptEnable;
+        return interrupts.IE;
     }
 }
 
 void Bus::write(std::uint16_t address, std::uint8_t value){
+    if(address == 0xFF0F){
+        interrupts.write_IF(value);
+        return;
+    }
+    if(address == 0xFFFF){
+        interrupts.IE = value;
+        return;
+    }
     if(address >= 0x0000 && address <= 0x7FFF){
         cartridge->write(address, value);
     }else if(address >= 0x8000 && address <= 0x9FFF){
@@ -50,16 +61,12 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     }else if(address >= 0xFEA0 && address <= 0xFEFF){
     }else if(address >= 0xFF00 && address <= 0xFF7F){
         ioRegisters[address - 0xFF00] = value;
-        if(address == 0xFF02 && value == 0x81) {
-            std::cout << (char)ioRegisters[0x01] << std::flush;
-        }
-
-        if(address == 0xFF02 && (value & 0x81) == 0x81) {
+        if(address == 0xFF02 && (value & 0x81) == 0x81){
             std::cout << (char)ioRegisters[0x01] << std::flush;
         }
     }else if(address >= 0xFF80 && address <= 0xFFFE){
         hram[address - 0xFF80] = value;
     }else{ //(address == 0xFFFF)
-        interruptEnable = value;
+
     }
 }

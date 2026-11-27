@@ -7,8 +7,9 @@
 
 #include "cpu.hpp"
 
-void CPU::executeCBOpcode(std::uint16_t opcode){
+int CPU::executeCBOpcode(std::uint16_t opcode){
     const int opGroup = (opcode >> 3) & 0x1F;
+    const int target = opcode & 0x07;
     switch(opGroup){
         case 0: case 1:
         case 2: case 3:
@@ -29,7 +30,7 @@ void CPU::executeCBOpcode(std::uint16_t opcode){
         case 12: case 13:
         case 14: case 15:
             bit(opcode);
-            break;
+            return target == 6 ? 12 : 8;
             
         case 16: case 17:
         case 18: case 19:
@@ -45,6 +46,7 @@ void CPU::executeCBOpcode(std::uint16_t opcode){
             set(opcode);
             break;
     }
+    return target == 6 ? 16 : 8;
 }
 
 void CPU::rotate(std::uint16_t opcode) {

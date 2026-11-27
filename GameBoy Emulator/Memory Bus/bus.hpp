@@ -10,6 +10,17 @@
 
 #include "../Cartridge/Cartridge.hpp"
 
+struct interruptController{
+    std::uint8_t IE = 0;
+    std::uint8_t IF = 0xE1;
+    bool IME = false;
+    
+    
+    std::uint8_t read_IF(){ return (IF | 0xE0); }
+    void write_IF(std::uint8_t value){ IF = value & 0x1F; }
+    void requestInterrupt(std::uint8_t bit){ IF |= (1 << bit); }
+};
+
 class Bus{
 private:
     
@@ -21,9 +32,8 @@ private:
     std::array<std::uint8_t, 0x80>      ioRegisters{};
     std::array<std::uint8_t, 0x7F>      hram{};
     
-    std::uint8_t interruptEnable = 0;
-    
 public:
+    interruptController interrupts;
     
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
     
