@@ -7,20 +7,19 @@
 
 #include <SDL3/SDL.h>
 #include <iostream>
-
+/*
 #include "Cartridge/Cartridge.hpp"
 #include "CPU/cpu.hpp"
 #include "Memory Bus/bus.hpp"
+*/
+
+#include "Application/app.hpp"
+
 
 int main(){
-    std::unique_ptr<CartridgeImage> myCartridge(MakeCartridge("/Users/Owen/Downloads/cpu_instrs.gb"));
-    Bus myBus(std::move(myCartridge));
-    CPU myCPU(myBus);
-    
-    for (int i = 0x0743; i <= 0x074C; ++i) {
-        std::cout << "0x" << std::hex << i << ": 0x" << static_cast<int>(myBus.read(i)) << '\n';
-    }
+    application app("/Users/Owen/Downloads/cpu_instrs.gb");
     while(true){
-        myCPU.executeInstruction();
+        app.update();
     }
+    
 }

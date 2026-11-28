@@ -10,6 +10,8 @@
 
 #include "../Cartridge/Cartridge.hpp"
 
+class Timer;
+
 struct interruptController{
     std::uint8_t IE = 0;
     std::uint8_t IF = 0xE1;
@@ -25,6 +27,7 @@ class Bus{
 private:
     
     std::unique_ptr<CartridgeImage> cartridge;
+    Timer* timer = nullptr;
     
     std::array<std::uint8_t, 0x2000>    vram{};
     std::array<std::uint8_t, 0x2000>    wram{};
@@ -36,7 +39,12 @@ public:
     interruptController interrupts;
     
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
+    void setTimer(Timer* timerInstance){ timer = timerInstance; }
     
     std::uint8_t read(std::uint16_t address);
     void write(std::uint16_t address, std::uint8_t value);
+    
+    void writeIO(std::uint16_t address, std::uint8_t value);
+    
+    void requestInterrupt(std::uint8_t bit){ interrupts.requestInterrupt(bit); }
 };

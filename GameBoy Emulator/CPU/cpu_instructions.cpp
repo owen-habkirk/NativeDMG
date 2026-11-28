@@ -41,13 +41,6 @@ bool CPU::execute8BitLoads(std::uint8_t opcode){
         case 0xEA:{
             std::uint16_t address = fetch16();
 
-            if(address == 0xFF01 || address == 0xFF02){
-                std::cout << "\nPC: " << std::hex << registers.pc
-                          << " A: " << (int)registers.a
-                          << " ADDRESS: " << address
-                          << std::dec << '\n';
-            }
-
             memory.write(address, registers.a);
             return true;
         }
@@ -554,10 +547,6 @@ bool CPU::JP(bool value){
     }
     
     return value;
-    /*
-    std::cout << "JP TARGET: "
-              << std::hex << target << '\n';
-     */
 }
 
 bool CPU::CALL(bool value){

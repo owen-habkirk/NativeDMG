@@ -117,15 +117,6 @@ int CPU::executeInstruction(){
     }
 
     const std::uint8_t opcode = fetch8();
-    
-    if(registers.pc < 0x0200){
-        /*
-        std::cout << "PC: " << std::hex
-                  << (registers.pc - 1)
-                  << " OPCODE: " << (int)opcode
-                  << std::dec << '\n';
-         */
-    }
 
     if(opcode == 0xCB){
         const std::uint8_t cbOpcode = fetch8();
@@ -303,7 +294,7 @@ int CPU::executeInstruction(){
 
         default:
             std::cerr << "UNIMPLEMENTED OPCODE: 0x" << std::hex << static_cast<int>(opcode) << std::dec << '\n';
-            throw;
+            std::terminate();
     }
 }
 

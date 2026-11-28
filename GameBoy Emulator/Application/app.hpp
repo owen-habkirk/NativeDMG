@@ -16,11 +16,12 @@ class application{
 private:
     std::unique_ptr<CartridgeImage> cartridge;
     Bus memory;
-    CPU cpu;
     Timer timer;
+    CPU cpu;
+
     
 public:
     application(const char* filepath);
     
-    void tick();
+    void update();
 };
