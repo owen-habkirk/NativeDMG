@@ -135,7 +135,10 @@ private:
     std::size_t get_rom_bank() const {
         std::size_t bank = rom_bank_low;
         if(banking_mode == 0){
-            bank |= (bank_upper << 5);
+            bank |= bank_upper << 5;
+        }
+        if(total_rom_banks != 0){
+            bank %= total_rom_banks;
         }
         return bank;
     }

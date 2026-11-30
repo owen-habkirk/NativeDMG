@@ -29,6 +29,11 @@ CartridgeImage::CartridgeImage(const char* filepath)
     }
     
     check_errors();
+    
+    capabilities.has_battery ? std::cout << "HAS BATTERY \n" : std::cout << "NO BATTERY \n";
+    capabilities.has_ram ? std::cout << "HAS RAM \n" : std::cout << "NO RAM \n";
+    capabilities.has_rtc ? std::cout << "HAS RTC \n" : std::cout << "NO RTC \n";
+    capabilities.has_rumble ? std::cout << "HAS RUMBLE \n" : std::cout << "NO RUMBLE \n";
 }
 //CartridgeImage::~CartridgeImage() = default;
 
@@ -120,8 +125,13 @@ std::uint8_t MBC1_Cartridge::read(std::uint16_t address){
         }
             
         case MemoryRegions::ROM_BANK_N:{
-            std::size_t offset = address - 0x4000;
-            return read_rom(get_rom_bank() * 0x4000 + offset);
+            std::size_t bank = get_rom_bank();
+            
+            if(total_rom_banks != 0){
+                bank %= total_rom_banks;
+            }
+            
+            return read_rom(bank * 0x4000 + address - 0x4000);
         }
             
         case MemoryRegions::EXTERNAL_RAM:{
@@ -245,6 +255,7 @@ bool MBC2_Cartridge::write(std::uint16_t address, std::uint8_t value){
 
 std::unique_ptr<CartridgeImage> MakeCartridge(const char* filepath){
     CartridgeData temp_data(filepath);
+    
     switch(temp_data.type){
         case MapperType::ROM_ONLY:
             std::cout << "ROM_ONLY CARTRIDGE" << '\n';

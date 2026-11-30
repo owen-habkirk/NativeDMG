@@ -36,9 +36,14 @@ void Timer::incrementTIMA(){
     }
 }
 
+bool Timer::isOverflowPending() const {
+    return overflowDelay >= 0;
+}
+
 void Timer::tick(int cycles){
+    //cycles *= 4;
     for(int i = 0; i < cycles; i++){
-        if(overflowDelay >= 0){
+        if(isOverflowPending()){
             overflowDelay--;
             
             if(overflowDelay == 0){
@@ -86,7 +91,7 @@ void Timer::writeTIMA(std::uint8_t value){
     TIMA = value;
     
     if(overflowDelay > 1){
-        overflowDelay = -1;
+        overflowDelay = NO_OVERFLOW;
     }
 }
 

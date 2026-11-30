@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "../Cartridge/Cartridge.hpp"
+#include "../PPU/ppu.hpp"
 
 class Timer;
 
@@ -28,6 +29,8 @@ private:
     
     std::unique_ptr<CartridgeImage> cartridge;
     Timer* timer = nullptr;
+    PPU* ppu = nullptr;
+    
     
     std::array<std::uint8_t, 0x2000>    vram{};
     std::array<std::uint8_t, 0x2000>    wram{};
@@ -35,11 +38,24 @@ private:
     std::array<std::uint8_t, 0x80>      ioRegisters{};
     std::array<std::uint8_t, 0x7F>      hram{};
     
+    bool speedSwitchPrepared = false;
+    bool dmaActive = false;
+    std::uint16_t dmaSource = 0;
+    std::uint16_t dmaIndex = 0;
+    int dmaCycleRemainder = 0;
+
+    std::uint8_t readMapped(std::uint16_t address);
+    
 public:
     interruptController interrupts;
     
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
-    void setTimer(Timer* timerInstance){ timer = timerInstance; }
+    void setTimerPPU(Timer* timerInstance, PPU* ppu_instance){ timer = timerInstance; ppu = ppu_instance; }
+    bool consumeSpeedSwitchRequest(){
+        const bool prepared = speedSwitchPrepared;
+        speedSwitchPrepared = false;
+        return prepared;
+    }
     
     std::uint8_t read(std::uint16_t address);
     void write(std::uint16_t address, std::uint8_t value);
@@ -47,4 +63,9 @@ public:
     void writeIO(std::uint16_t address, std::uint8_t value);
     
     void requestInterrupt(std::uint8_t bit){ interrupts.requestInterrupt(bit); }
+    
+    const std::uint8_t ppuReadVram(std::uint16_t address) const { return vram[address - 0x8000]; }
+    const std::uint8_t ppuReadOam(std::uint16_t address) const { return oam[address - 0xFE00]; }
+    
+    void tickDevices(int cycles);
 };

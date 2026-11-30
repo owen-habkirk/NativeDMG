@@ -23,32 +23,32 @@ bool CPU::execute8BitLoads(std::uint8_t opcode){
     }
     
     switch(opcode){
-        case 0x02: memory.write(registers.bc, registers.a); return true;
-        case 0x0A: registers.a = memory.read(registers.bc); return true;
-        case 0x12: memory.write(registers.de, registers.a); return true;
-        case 0x1A: registers.a = memory.read(registers.de); return true;
+        case 0x02: writeCycle(registers.bc, registers.a); return true;
+        case 0x0A: registers.a = readCycle(registers.bc); return true;
+        case 0x12: writeCycle(registers.de, registers.a); return true;
+        case 0x1A: registers.a = readCycle(registers.de); return true;
             
-        case 0x22: memory.write(registers.hl, registers.a); registers.hl = registers.hl + 1; return true;
-        case 0x2A: registers.a = memory.read(registers.hl); registers.hl = registers.hl + 1; return true;
-        case 0x32: memory.write(registers.hl, registers.a); registers.hl = registers.hl - 1; return true;
-        case 0x3A: registers.a = memory.read(registers.hl); registers.hl = registers.hl - 1; return true;
+        case 0x22: writeCycle(registers.hl, registers.a); registers.hl = registers.hl + 1; return true;
+        case 0x2A: registers.a = readCycle(registers.hl); registers.hl = registers.hl + 1; return true;
+        case 0x32: writeCycle(registers.hl, registers.a); registers.hl = registers.hl - 1; return true;
+        case 0x3A: registers.a = readCycle(registers.hl); registers.hl = registers.hl - 1; return true;
             
-        case 0xE0: memory.write(0xFF00 | fetch8(), registers.a);    return true;
-        case 0xF0: registers.a = memory.read(0xFF00 | fetch8());    return true;
-        case 0xE2: memory.write(0xFF00 | registers.c, registers.a); return true;
-        case 0xF2: registers.a = memory.read(0xFF00 | registers.c); return true;
+        case 0xE0: writeCycle(0xFF00 | fetch8(), registers.a);    return true;
+        case 0xF0: registers.a = readCycle(0xFF00 | fetch8());    return true;
+        case 0xE2: writeCycle(0xFF00 | registers.c, registers.a); return true;
+        case 0xF2: registers.a = readCycle(0xFF00 | registers.c); return true;
             
         case 0xEA:{
             std::uint16_t address = fetch16();
 
-            memory.write(address, registers.a);
+            writeCycle(address, registers.a);
             return true;
         }
         case 0xFA:{
             std::uint8_t value_1 = fetch8();
             std::uint8_t value_2 = fetch8();
             std::uint16_t address = value_1 | (value_2 << 8);
-            registers.a = memory.read(address);
+            registers.a = readCycle(address);
             return true;
         }
     }
@@ -83,6 +83,7 @@ bool CPU::execute16BitLoads(std::uint8_t opcode){
             
         case 0xF8:{
             std::int8_t offset = static_cast<std::int8_t>(fetch8());
+            idleMachineCycle();
             std::uint16_t sp = registers.sp;
             
             flags.set_Z(false);
@@ -95,7 +96,8 @@ bool CPU::execute16BitLoads(std::uint8_t opcode){
         }
             
         case 0xE8:{
-            std::uint8_t e8 = memory.read(registers.pc++);
+            std::uint8_t e8 = readCycle(registers.pc++);
+            idleMachineCycle(); idleMachineCycle();
             std::uint16_t result = registers.sp + static_cast<std::int8_t>(e8);
             
             flags.set_Z(false);
@@ -108,6 +110,7 @@ bool CPU::execute16BitLoads(std::uint8_t opcode){
         }
             
         case 0xF9:
+            idleMachineCycle();
             registers.sp = registers.hl;
             return true;
     }
@@ -187,8 +190,8 @@ void CPU::INC8(std::uint8_t opcode){
         case 0x24: registers.h = inc(registers.h); break;
         case 0x2C: registers.l = inc(registers.l); break;
         case 0x34:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, inc(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, inc(value));
             break;
         }
         case 0x3C: registers.a = inc(registers.a); break;
@@ -223,8 +226,8 @@ void CPU::DEC8(std::uint8_t opcode){
         case 0x25: registers.h = dec(registers.h); break;
         case 0x2D: registers.l = dec(registers.l); break;
         case 0x35:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, dec(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, dec(value));
             break;
         }
         case 0x3D: registers.a = dec(registers.a); break;
@@ -302,7 +305,7 @@ void CPU::CP(std::uint8_t opcode){
         case 0xBB: cp(registers.e); break;
         case 0xBC: cp(registers.h); break;
         case 0xBD: cp(registers.l); break;
-        case 0xBE: cp(memory.read(registers.hl)); break;
+        case 0xBE: cp(readCycle(registers.hl)); break;
         case 0xBF: cp(registers.a); break;
     }
 }
@@ -361,7 +364,7 @@ void CPU::executeArithmetic(std::uint8_t opcode){
         case 0x83: ADD(registers.e); break;
         case 0x84: ADD(registers.h); break;
         case 0x85: ADD(registers.l); break;
-        case 0x86: ADD(memory.read(registers.hl)); break;
+        case 0x86: ADD(readCycle(registers.hl)); break;
         case 0x87: ADD(registers.a); break;
             
         case 0x88: ADC(registers.b); break;
@@ -370,7 +373,7 @@ void CPU::executeArithmetic(std::uint8_t opcode){
         case 0x8B: ADC(registers.e); break;
         case 0x8C: ADC(registers.h); break;
         case 0x8D: ADC(registers.l); break;
-        case 0x8E: ADC(memory.read(registers.hl)); break;
+        case 0x8E: ADC(readCycle(registers.hl)); break;
         case 0x8F: ADC(registers.a); break;
             
         case 0x90: SUB(registers.b); break;
@@ -379,7 +382,7 @@ void CPU::executeArithmetic(std::uint8_t opcode){
         case 0x93: SUB(registers.e); break;
         case 0x94: SUB(registers.h); break;
         case 0x95: SUB(registers.l); break;
-        case 0x96: SUB(memory.read(registers.hl)); break;
+        case 0x96: SUB(readCycle(registers.hl)); break;
         case 0x97: SUB(registers.a); break;
             
         case 0x98: SBC(registers.b); break;
@@ -388,7 +391,7 @@ void CPU::executeArithmetic(std::uint8_t opcode){
         case 0x9B: SBC(registers.e); break;
         case 0x9C: SBC(registers.h); break;
         case 0x9D: SBC(registers.l); break;
-        case 0x9E: SBC(memory.read(registers.hl)); break;
+        case 0x9E: SBC(readCycle(registers.hl)); break;
         case 0x9F: SBC(registers.a); break;
             
         case 0xC6: ADD(fetch8()); break;
@@ -495,7 +498,7 @@ void CPU::executeBitwise(std::uint8_t opcode){
         case 0xA3: AND(registers.e); break;
         case 0xA4: AND(registers.h); break;
         case 0xA5: AND(registers.l); break;
-        case 0xA6: AND(memory.read(registers.hl)); break;
+        case 0xA6: AND(readCycle(registers.hl)); break;
         case 0xA7: AND(registers.a); break;
         case 0xE6: AND(fetch8()); break;
             
@@ -505,7 +508,7 @@ void CPU::executeBitwise(std::uint8_t opcode){
         case 0xAB: XOR(registers.e); break;
         case 0xAC: XOR(registers.h); break;
         case 0xAD: XOR(registers.l); break;
-        case 0xAE: XOR(memory.read(registers.hl)); break;
+        case 0xAE: XOR(readCycle(registers.hl)); break;
         case 0xAF: XOR(registers.a); break;
         case 0xEE: XOR(fetch8()); break;
             
@@ -515,7 +518,7 @@ void CPU::executeBitwise(std::uint8_t opcode){
         case 0xB3: OR(registers.e); break;
         case 0xB4: OR(registers.h); break;
         case 0xB5: OR(registers.l); break;
-        case 0xB6: OR(memory.read(registers.hl)); break;
+        case 0xB6: OR(readCycle(registers.hl)); break;
         case 0xB7: OR(registers.a); break;
         case 0xF6: OR(fetch8()); break;
             
@@ -529,20 +532,22 @@ void CPU::executeBitwise(std::uint8_t opcode){
 }
 
 bool CPU::JR(bool value){
-    std::int8_t offset = static_cast<std::int8_t>(memory.read(registers.pc++));
+    std::int8_t offset = static_cast<std::int8_t>(readCycle(registers.pc++));
     
     if(value){
+        idleMachineCycle();
         registers.pc += offset;
     }
     return value;
 }
 
 bool CPU::JP(bool value){
-    std::uint8_t lo = memory.read(registers.pc++);
-    std::uint8_t hi = memory.read(registers.pc++);
+    std::uint8_t lo = readCycle(registers.pc++);
+    std::uint8_t hi = readCycle(registers.pc++);
     std::uint16_t target = (static_cast<std::uint16_t>(hi) << 8) | lo;
     
     if(value){
+        idleMachineCycle();
         registers.pc = target;
     }
     
@@ -550,11 +555,12 @@ bool CPU::JP(bool value){
 }
 
 bool CPU::CALL(bool value){
-    std::uint8_t lo = memory.read(registers.pc++);
-    std::uint8_t hi = memory.read(registers.pc++);
+    std::uint8_t lo = readCycle(registers.pc++);
+    std::uint8_t hi = readCycle(registers.pc++);
     std::uint16_t target = (static_cast<std::uint16_t>(hi) << 8) | lo;
     
     if(value){
+        idleMachineCycle();
         push16(registers.pc);
         registers.pc = target;
     }
@@ -562,11 +568,16 @@ bool CPU::CALL(bool value){
 }
 
 void CPU::RST(std::uint16_t target){
+    idleMachineCycle();
     push16(registers.pc);
     registers.pc = target;
 }
 
-bool CPU::RET(bool value){
+bool CPU::RET(bool value, bool conditional){
+    idleMachineCycle();
+    if(conditional && value){
+        idleMachineCycle();
+    }
     if(value){
         registers.pc = pop16();
     }
@@ -574,6 +585,7 @@ bool CPU::RET(bool value){
 }
 
 bool CPU::RETI(bool value){
+    idleMachineCycle();
     if(value){
         registers.pc = pop16();
         interrupts.IME = true;
@@ -608,25 +620,27 @@ bool CPU::executeCalls(std::uint8_t opcode){
         case 0xD4: return CALL(!flags.get_C());
         case 0xDC: return CALL(flags.get_C());
             
-        case 0xC7: RST(0x0000); break;
-        case 0xCF: RST(0x0008); break;
-        case 0xD7: RST(0x0010); break;
-        case 0xDF: RST(0x0018); break;
-        case 0xE7: RST(0x0020); break;
-        case 0xEF: RST(0x0028); break;
-        case 0xF7: RST(0x0030); break;
-        case 0xFF: RST(0x0038); break;
+        case 0xC7:
+        case 0xCF:
+        case 0xD7:
+        case 0xDF:
+        case 0xE7:
+        case 0xEF:
+        case 0xF7:
+        case 0xFF:
+            RST(opcode & 0x38);
+            break;
     }
     return false;
 }
 
 bool CPU::executeReturns(std::uint8_t opcode){
     switch(opcode){
-        case 0xC9: return RET(true);
-        case 0xC0: return RET(!flags.get_Z());
-        case 0xC8: return RET(flags.get_Z());
-        case 0xD0: return RET(!flags.get_C());
-        case 0xD8: return RET(flags.get_C());
+        case 0xC9: return RET(true, false);
+        case 0xC0: return RET(!flags.get_Z(), true);
+        case 0xC8: return RET(flags.get_Z(), true);
+        case 0xD0: return RET(!flags.get_C(), true);
+        case 0xD8: return RET(flags.get_C(), true);
             
         case 0xD9: return RETI(true);
     }
@@ -645,40 +659,16 @@ std::uint16_t CPU::addSPSigned(std::int8_t offset){
     return result;
 }
 
-void CPU::executeStackOperations(std::uint8_t opcode){
-    switch(opcode){
-        case 0xC5: push16(registers.bc); break;
-        case 0xD5: push16(registers.de); break;
-        case 0xE5: push16(registers.hl); break;
-        case 0xF5: push16(registers.af); break;
-            
+void CPU::executeStackOperations(std::uint8_t opcode) {
+    switch(opcode) {
+        case 0xC5: idleMachineCycle(); push16(registers.bc); break;
+        case 0xD5: idleMachineCycle(); push16(registers.de); break;
+        case 0xE5: idleMachineCycle(); push16(registers.hl); break;
+        case 0xF5: idleMachineCycle(); push16(registers.af); break;
+
         case 0xC1: registers.bc = pop16(); break;
         case 0xD1: registers.de = pop16(); break;
         case 0xE1: registers.hl = pop16(); break;
         case 0xF1: registers.af = pop16() & 0xFFF0; break;
-            
-        case 0x31: registers.sp = fetch16(); break;
-        case 0x08: write16(fetch16(), registers.sp); break;
-        case 0xF9: registers.sp = registers.hl; break;
-        case 0xE8: registers.sp = addSPSigned(static_cast<std::int8_t>(fetch8())); break;
-        case 0xF8: registers.hl = addSPSigned(static_cast<std::int8_t>(fetch8())); break;
-            
-        case 0xCD: CALL(true); break;
-        case 0xC4: CALL(!flags.get_Z()); break;
-        case 0xCC: CALL(flags.get_Z()); break;
-        case 0xD4: CALL(!flags.get_C()); break;
-        case 0xDC: CALL(flags.get_C()); break;
-            
-        case 0xC9: registers.pc = pop16(); break;
-        case 0xD9: registers.pc = pop16(); interrupts.IME = true; break;
-        case 0xC0: if(!flags.get_Z()){ registers.pc = pop16(); } break;
-        case 0xC8: if(flags.get_Z()){  registers.pc = pop16(); } break;
-        case 0xD0: if(!flags.get_C()){ registers.pc = pop16(); } break;
-        case 0xD8: if(flags.get_C()){  registers.pc = pop16(); } break;
-
-        case 0xC7: case 0xCF: case 0xD7: case 0xDF:
-        case 0xE7: case 0xEF: case 0xF7: case 0xFF:
-            RST(opcode - 0xC7);
-            break;
     }
 }

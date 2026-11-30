@@ -10,6 +10,14 @@
 #include "../Timing/timer.hpp"
 
 std::uint8_t Bus::read(std::uint16_t address){
+    if(dmaActive && (address < 0xFF80 || address > 0xFFFE)){
+        return 0xFF;
+    }
+
+    return readMapped(address);
+}
+
+std::uint8_t Bus::readMapped(std::uint16_t address){
     if(address == 0xFF0F){
         return interrupts.read_IF();
     }
@@ -32,7 +40,11 @@ std::uint8_t Bus::read(std::uint16_t address){
     }
     
     if(address <= 0x9FFF){
-        return vram[address - 0x8000];
+        if(ppu->cpuCanAccessVRAM()){
+            return vram[address - 0x8000];
+        }else{
+            return 0xFF;
+        }
     }
     
     if(address <= 0xBFFF){
@@ -48,7 +60,11 @@ std::uint8_t Bus::read(std::uint16_t address){
     }
     
     if(address <= 0xFE9F){
-        return oam[address - 0xFE00];
+        if(ppu->cpuCanAccessOAM()){
+            return oam[address - 0xFE00];
+        }else{
+            return 0xFF;
+        }
     }
     
     if(address <= 0xFEFF){
@@ -56,7 +72,13 @@ std::uint8_t Bus::read(std::uint16_t address){
     }
     
     if(address <= 0xFF7F){
-        return address == 0xFF44 ? 0x90 : ioRegisters[address - 0xFF00];
+        if(address == 0xFF4D){
+            return 0x7E | (speedSwitchPrepared ? 1 : 0);
+        }
+        if(address >= 0xFF40 && address <= 0xFF4B && address != 0xFF46){
+            return ppu->readRegister(address);
+        }
+        return ioRegisters[address - 0xFF00];
     }
     
     if(address <= 0xFFFE){
@@ -67,6 +89,10 @@ std::uint8_t Bus::read(std::uint16_t address){
 }
 
 void Bus::write(std::uint16_t address, std::uint8_t value){
+    if(dmaActive && (address < 0xFF80 || address > 0xFFFE)){
+        return;
+    }
+
     if(address == 0xFF0F){
             interrupts.write_IF(value);
             return;
@@ -92,7 +118,9 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     }
 
     if(address <= 0x9FFF){
-        vram[address - 0x8000] = value;
+        if(ppu->cpuCanAccessVRAM()){
+            vram[address - 0x8000] = value;
+        }
         return;
     }
 
@@ -112,7 +140,9 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     }
 
     if(address <= 0xFE9F){
-        oam[address - 0xFE00] = value;
+        if(ppu->cpuCanAccessOAM()){
+            oam[address - 0xFE00] = value;
+        }
         return;
     }
 
@@ -121,6 +151,13 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     }
 
     if(address <= 0xFF7F){
+        if(address == 0xFF4D){
+            speedSwitchPrepared = (value & 1) != 0;
+        }
+        if(address >= 0xFF40 && address <= 0xFF4B && address != 0xFF46){
+            ppu->writeRegister(address, value);
+            return;
+        }
         ioRegisters[address - 0xFF00] = value;
         writeIO(address, value);
         return;
@@ -134,14 +171,38 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
 
 void Bus::writeIO(std::uint16_t address, std::uint8_t value){
     if(address == 0xFF02 && (value & 0x81) == 0x81){
-        char byte = static_cast<char>(ioRegisters[0x01]);
-        std::cout << byte << std::flush;
+        //char byte = static_cast<char>(ioRegisters[0x01]);
+        //std::cout << byte << std::flush;
     }
     
     if(address == 0xFF46){
-        const std::uint16_t source = static_cast<std::uint16_t>(value) << 8;
-        for(std::uint16_t offset = 0; offset < 0xA0; ++offset){
-            oam[offset] = read(source + offset);
+        dmaSource = static_cast<std::uint16_t>(value) << 8;
+        dmaIndex = 0;
+        dmaCycleRemainder = 0;
+        dmaActive = true;
+    }
+}
+
+void Bus::tickDevices(int cycles){
+    for(int cycle = 0; cycle < cycles; ++cycle){
+        timer->tick(1);
+        ppu->tick(1);
+
+        if(!dmaActive){
+            continue;
+        }
+
+        ++dmaCycleRemainder;
+        if(dmaCycleRemainder == 4){
+            dmaCycleRemainder = 0;
+            const auto sourceAddress =
+                static_cast<std::uint16_t>(dmaSource + dmaIndex);
+            oam[dmaIndex] = readMapped(sourceAddress);
+
+            ++dmaIndex;
+            if(dmaIndex == oam.size()){
+                dmaActive = false;
+            }
         }
     }
 }

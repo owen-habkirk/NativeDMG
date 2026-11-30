@@ -20,15 +20,17 @@ private:
     //std::uint16_t timerCounter = 0;
     
     //std::uint8_t DIV;
-    std::uint8_t TIMA;
-    std::uint8_t TMA;
-    std::uint8_t TAC;
+    std::uint8_t TIMA = 0;
+    std::uint8_t TMA = 0;
+    std::uint8_t TAC = 0;
     
     int overflowDelay = -1;
+    static constexpr int NO_OVERFLOW = -1;
     
 private:
     bool timerSignal();
     void incrementTIMA();
+    bool isOverflowPending() const;
     
 public:
     explicit Timer(Bus& bus): memory(bus) {}

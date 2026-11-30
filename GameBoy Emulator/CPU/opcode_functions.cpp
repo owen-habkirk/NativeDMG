@@ -79,8 +79,8 @@ void CPU::RLC(std::uint16_t opcode){
         case 0xCB04: registers.h = rotate(registers.h); break;
         case 0xCB05: registers.l = rotate(registers.l); break;
         case 0xCB06: {
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, rotate(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, rotate(value));
             break;
         }
         case 0xCB07: registers.a = rotate(registers.a); break;
@@ -108,8 +108,8 @@ void CPU::RRC(std::uint16_t opcode){
         case 0xCB0C: registers.h = rotate(registers.h); break;
         case 0xCB0D: registers.l = rotate(registers.l); break;
         case 0xCB0E: {
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, rotate(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, rotate(value));
             break;
         }
         case 0xCB0F: registers.a = rotate(registers.a); break;
@@ -138,8 +138,8 @@ void CPU::RL(std::uint16_t opcode){
         case 0xCB14: registers.h = rotate(registers.h); break;
         case 0xCB15: registers.l = rotate(registers.l); break;
         case 0xCB16:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, rotate(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, rotate(value));
             break;
         }
         case 0xCB17: registers.a = rotate(registers.a); break;
@@ -168,8 +168,8 @@ void CPU::RR(std::uint16_t opcode){
         case 0xCB1C: registers.h = rotate(registers.h); break;
         case 0xCB1D: registers.l = rotate(registers.l); break;
         case 0xCB1E: {
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, rotate(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, rotate(value));
             break;
         }
         case 0xCB1F: registers.a = rotate(registers.a); break;
@@ -207,8 +207,8 @@ void CPU::SLA(std::uint16_t opcode){
         case 0xCB24: registers.h = shift(registers.h); break;
         case 0xCB25: registers.l = shift(registers.l); break;
         case 0xCB26:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, shift(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, shift(value));
             break;
         }
         case 0xCB27: registers.a = shift(registers.a); break;
@@ -236,8 +236,8 @@ void CPU::SRA(std::uint16_t opcode){
         case 0xCB2C: registers.h = shift(registers.h); break;
         case 0xCB2D: registers.l = shift(registers.l); break;
         case 0xCB2E:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, shift(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, shift(value));
             break;
         }
         case 0xCB2F: registers.a = shift(registers.a); break;
@@ -265,8 +265,8 @@ void CPU::SRL(std::uint16_t opcode){
         case 0xCB3C: registers.h = shift(registers.h); break;
         case 0xCB3D: registers.l = shift(registers.l); break;
         case 0xCB3E:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, shift(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, shift(value));
             break;
         }
         case 0xCB3F: registers.a = shift(registers.a); break;
@@ -293,8 +293,8 @@ void CPU::swap(std::uint16_t opcode){
         case 0xCB34: registers.h = swap_bit(registers.h); break;
         case 0xCB35: registers.l = swap_bit(registers.l); break;
         case 0xCB36:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, swap_bit(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, swap_bit(value));
             break;
         }
         case 0xCB37: registers.a = swap_bit(registers.a); break;
@@ -312,7 +312,7 @@ void CPU::bit(std::uint16_t opcode){
         case 3: value = registers.e; break;
         case 4: value = registers.h; break;
         case 5: value = registers.l; break;
-        case 6: value = memory.read(registers.hl); break;
+        case 6: value = readCycle(registers.hl); break;
         case 7: value = registers.a; break;
     }
     
@@ -334,8 +334,8 @@ void CPU::res(std::uint16_t opcode){
         case 4: registers.h = reset(registers.h); break;
         case 5: registers.l = reset(registers.l); break;
         case 6:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, reset(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, reset(value));
             break;
         }
         case 7: registers.a = reset(registers.a); break;
@@ -355,8 +355,8 @@ void CPU::set(std::uint16_t opcode){
         case 4: registers.h = set_bit(registers.h); break;
         case 5: registers.l = set_bit(registers.l); break;
         case 6:{
-            std::uint8_t value = memory.read(registers.hl);
-            memory.write(registers.hl, set_bit(value));
+            std::uint8_t value = readCycle(registers.hl);
+            writeCycle(registers.hl, set_bit(value));
             break;
         }
         case 7: registers.a = set_bit(registers.a); break;

@@ -7,6 +7,7 @@
 
 #include <SDL3/SDL.h>
 #include <iostream>
+#include <chrono>
 /*
 #include "Cartridge/Cartridge.hpp"
 #include "CPU/cpu.hpp"
@@ -17,9 +18,8 @@
 
 
 int main(){
-    application app("/Users/Owen/Downloads/cpu_instrs.gb");
-    while(true){
+    application app("/Users/Owen/Downloads/GameBoy Test GB/Tetris (World) (Rev 1).gb", false);
+    while(app.isOpen()){
         app.update();
     }
-    
 }

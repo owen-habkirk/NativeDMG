@@ -77,6 +77,8 @@ private:
     std::uint8_t imeEnableDelay = 0;
     bool halted = false;
     bool haltBug = false;
+    bool stopped = false;
+    bool printDebug;
     
 private:
     void RLC(std::uint16_t opcode);
@@ -136,7 +138,7 @@ private:
     bool JP(bool value);
     bool CALL(bool value);
     void RST(std::uint16_t target);
-    bool RET(bool value);
+    bool RET(bool value, bool conditional);
     bool RETI(bool value);
     
     std::uint16_t addSPSigned(std::int8_t offset);
@@ -166,8 +168,32 @@ private:
     std::uint8_t fetch8();
     std::uint16_t fetch16();
     
+private:
+    int instructionCycles = 0;
+    
+    void tickMachineCycle(){
+        memory.tickDevices(4);
+        instructionCycles += 4;
+    }
+    
+    std::uint8_t readCycle(std::uint16_t address){
+        tickMachineCycle();
+        return memory.read(address);
+    }
+    
+    void writeCycle(std::uint16_t address, std::uint8_t value){
+        tickMachineCycle();
+        memory.write(address, value);
+    }
+    
+    void idleMachineCycle(){
+        tickMachineCycle();
+    }
+    
+    int finishInstruction(int expectedCycles, std::uint16_t startPC, std::uint8_t opcode);
+    
 public:
-    CPU(Bus& bus) : flags(registers), memory(bus), interrupts(bus.interrupts) {}
+    CPU(Bus& bus, bool printDebug_b) : flags(registers), memory(bus), interrupts(bus.interrupts), printDebug(printDebug_b) {}
     
     int executeInstruction();
     
