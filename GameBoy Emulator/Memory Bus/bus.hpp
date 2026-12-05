@@ -9,7 +9,7 @@
 #include <memory>
 
 #include "../Cartridge/Cartridge.hpp"
-#include "../PPU/ppu.hpp"
+#include "../cppu-main/include/cppu/ppu.hpp"
 
 class Timer;
 
@@ -29,12 +29,12 @@ private:
     
     std::unique_ptr<CartridgeImage> cartridge;
     Timer* timer = nullptr;
-    PPU* ppu = nullptr;
+    cppu::PPU* ppu = nullptr;
     
     
-    std::array<std::uint8_t, 0x2000>    vram{};
+    //std::array<std::uint8_t, 0x2000>    vram{};
     std::array<std::uint8_t, 0x2000>    wram{};
-    std::array<std::uint8_t, 0xA0>      oam{};
+    //std::array<std::uint8_t, 0xA0>      oam{};
     std::array<std::uint8_t, 0x80>      ioRegisters{};
     std::array<std::uint8_t, 0x7F>      hram{};
     
@@ -50,7 +50,7 @@ public:
     interruptController interrupts;
     
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
-    void setTimerPPU(Timer* timerInstance, PPU* ppu_instance){ timer = timerInstance; ppu = ppu_instance; }
+    void setTimerPPU(Timer* timerInstance, cppu::PPU* ppuInstance){ timer = timerInstance; ppu = ppuInstance; }
     bool consumeSpeedSwitchRequest(){
         const bool prepared = speedSwitchPrepared;
         speedSwitchPrepared = false;
@@ -64,8 +64,8 @@ public:
     
     void requestInterrupt(std::uint8_t bit){ interrupts.requestInterrupt(bit); }
     
-    const std::uint8_t ppuReadVram(std::uint16_t address) const { return vram[address - 0x8000]; }
-    const std::uint8_t ppuReadOam(std::uint16_t address) const { return oam[address - 0xFE00]; }
+    //const std::uint8_t ppuReadVram(std::uint16_t address) const { return vram[address - 0x8000]; }
+    //const std::uint8_t ppuReadOam(std::uint16_t address) const { return oam[address - 0xFE00]; }
     
     void tickDevices(int cycles);
 };

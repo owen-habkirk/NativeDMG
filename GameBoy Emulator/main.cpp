@@ -6,8 +6,6 @@
 //
 
 #include <SDL3/SDL.h>
-#include <iostream>
-#include <chrono>
 /*
 #include "Cartridge/Cartridge.hpp"
 #include "CPU/cpu.hpp"
@@ -18,7 +16,7 @@
 
 
 int main(){
-    application app("/Users/Owen/Downloads/GameBoy Test GB/Tetris (World) (Rev 1).gb", false);
+    application app("/Users/Owen/Downloads/GameBoy Test GB/dmg-acid2.gb", true);
     while(app.isOpen()){
         app.update();
     }

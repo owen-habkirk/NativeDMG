@@ -20,7 +20,7 @@ Window::Window(const std::string& title, int width, int height)
         throw std::runtime_error(SDL_GetError());
     }
     
-    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, SCREEN_WIDTH, SCREEN_HEIGHT);
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, cppu::kScreenWidth, cppu::kScreenHeight);
     if(!texture){
         throw std::runtime_error(SDL_GetError());
     }
@@ -66,11 +66,11 @@ SDL_Renderer* Window::getRenderer() const {
     return renderer;
 }
 
-void Window::drawFrame(const frame_t& frame){
+void Window::drawFrame(const std::uint8_t* frame){
     constexpr std::array<std::uint8_t, 4> shades = {255, 170, 85, 0};
-    std::array<std::uint8_t, SCREEN_WIDTH * SCREEN_HEIGHT * 4> pixels{};
+    std::array<std::uint8_t, cppu::kScreenWidth * cppu::kScreenHeight * 4> pixels{};
     
-    for(std::size_t i = 0; i < frame.size(); ++i){
+    for(std::size_t i = 0; i < cppu::kScreenWidth * cppu::kScreenHeight; ++i){
         const std::uint8_t gray = shades[frame[i] & 0x03];
         pixels[i * 4]     = gray;
         pixels[i * 4 + 1] = gray;
@@ -78,7 +78,7 @@ void Window::drawFrame(const frame_t& frame){
         pixels[i * 4 + 3] = 255;
     }
     
-    if(!SDL_UpdateTexture(texture, nullptr, pixels.data(), SCREEN_WIDTH * 4)){
+    if(!SDL_UpdateTexture(texture, nullptr, pixels.data(), cppu::kScreenWidth * 4)){
         std::cerr << "SDL_UpdateTexture failed: " << SDL_GetError() << '\n';
         return;
     }

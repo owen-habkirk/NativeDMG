@@ -40,11 +40,13 @@ std::uint8_t Bus::readMapped(std::uint16_t address){
     }
     
     if(address <= 0x9FFF){
+        /*
         if(ppu->cpuCanAccessVRAM()){
             return vram[address - 0x8000];
         }else{
             return 0xFF;
-        }
+        }*/
+        return ppu->read_vram(address - 0x8000);
     }
     
     if(address <= 0xBFFF){
@@ -60,11 +62,13 @@ std::uint8_t Bus::readMapped(std::uint16_t address){
     }
     
     if(address <= 0xFE9F){
+        /*
         if(ppu->cpuCanAccessOAM()){
             return oam[address - 0xFE00];
         }else{
             return 0xFF;
-        }
+        }*/
+        return ppu->read_oam(address - 0xFE00);
     }
     
     if(address <= 0xFEFF){
@@ -76,7 +80,8 @@ std::uint8_t Bus::readMapped(std::uint16_t address){
             return 0x7E | (speedSwitchPrepared ? 1 : 0);
         }
         if(address >= 0xFF40 && address <= 0xFF4B && address != 0xFF46){
-            return ppu->readRegister(address);
+            cppu::Reg reg = static_cast<cppu::Reg>(address - 0xFF40);
+            return ppu->read_register(reg);
         }
         return ioRegisters[address - 0xFF00];
     }
@@ -118,9 +123,11 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     }
 
     if(address <= 0x9FFF){
+        /*
         if(ppu->cpuCanAccessVRAM()){
             vram[address - 0x8000] = value;
-        }
+        }*/
+        ppu->write_vram(address - 0x8000, value);
         return;
     }
 
@@ -140,9 +147,10 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     }
 
     if(address <= 0xFE9F){
-        if(ppu->cpuCanAccessOAM()){
+        /*if(ppu->cpuCanAccessOAM()){
             oam[address - 0xFE00] = value;
-        }
+        }*/
+        ppu->write_oam(address - 0xFE00, value);
         return;
     }
 
@@ -155,7 +163,8 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
             speedSwitchPrepared = (value & 1) != 0;
         }
         if(address >= 0xFF40 && address <= 0xFF4B && address != 0xFF46){
-            ppu->writeRegister(address, value);
+            cppu::Reg reg = static_cast<cppu::Reg>(address - 0xFF40);
+            ppu->write_register(reg, value);
             return;
         }
         ioRegisters[address - 0xFF00] = value;
@@ -186,7 +195,15 @@ void Bus::writeIO(std::uint16_t address, std::uint8_t value){
 void Bus::tickDevices(int cycles){
     for(int cycle = 0; cycle < cycles; ++cycle){
         timer->tick(1);
-        ppu->tick(1);
+        ppu->tick();
+        
+        const auto raised = ppu->take_interrupts();
+        if(raised & cppu::kIntVBlank){
+            interrupts.requestInterrupt(0);
+        }
+        if(raised & cppu::kIntStat){
+            interrupts.requestInterrupt(1);
+        }
 
         if(!dmaActive){
             continue;
@@ -195,12 +212,12 @@ void Bus::tickDevices(int cycles){
         ++dmaCycleRemainder;
         if(dmaCycleRemainder == 4){
             dmaCycleRemainder = 0;
-            const auto sourceAddress =
-                static_cast<std::uint16_t>(dmaSource + dmaIndex);
-            oam[dmaIndex] = readMapped(sourceAddress);
+            const auto sourceAddress = static_cast<std::uint16_t>(dmaSource + dmaIndex);
+            ppu->write_oam_dma(dmaIndex, readMapped(sourceAddress));
+            //oam[dmaIndex] = readMapped(sourceAddress);
 
             ++dmaIndex;
-            if(dmaIndex == oam.size()){
+            if(dmaIndex == ppu->get_oam_size()){
                 dmaActive = false;
             }
         }

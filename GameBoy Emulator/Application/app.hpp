@@ -11,7 +11,8 @@
 #include "../CPU/cpu.hpp"
 #include "../Memory Bus/bus.hpp"
 #include "../Timing/timer.hpp"
-#include "../PPU/ppu.hpp"
+//#include "../PPU/ppu.hpp"
+#include "../cppu-main/include/cppu/ppu.hpp"
 
 #include <SDL3/SDL.h>
 #include <string>
@@ -45,7 +46,7 @@ public:
     SDL_Renderer* getRenderer() const;
     SDL_Texture* getTexture() const;
     
-    void drawFrame(const frame_t& frame);
+    void drawFrame(const std::uint8_t* frame);
     
 };
 
@@ -55,8 +56,9 @@ private:
     Bus memory;
     Timer timer;
     CPU cpu;
-    PPU ppu;
+    cppu::PPU ppu;
     Window window;
+    
 
     
 public:

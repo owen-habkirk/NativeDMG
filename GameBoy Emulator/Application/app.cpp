@@ -12,8 +12,7 @@ application::application(const char* filepath, bool printDebug)
       memory(std::move(cartridge)),
       timer(memory),
       cpu(memory, printDebug),
-      ppu(memory),
-      window("Pocket Emulator", SCREEN_WIDTH, SCREEN_HEIGHT)
+      window("NativeDMG", cppu::kScreenWidth, cppu::kScreenHeight)
 {
     memory.setTimerPPU(&timer, &ppu);
 }
@@ -21,8 +20,7 @@ application::application(const char* filepath, bool printDebug)
 void application::update(){
     window.pollEvents();
     cpu.executeInstruction();
-    if(ppu.isFrameComplete()){
-        window.drawFrame(ppu.getFrameBuffer());
+    if(ppu.frame_ready()){
+        window.drawFrame(ppu.framebuffer());
     }
-    
 }
