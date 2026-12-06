@@ -27,22 +27,23 @@ void emulator::update(std::vector<SDL_Event> events){
         }
     }
 
-    constexpr int targetQueuedBytes = static_cast<int>(APU::SAMPLE_RATE * 2 * sizeof(float) / 10);
+    constexpr int targetQueuedBytes = static_cast<int>(
+        gb::Apu::kSampleRate * 2 * sizeof(std::int16_t) / 10);
     
-    if(SDL_GetAudioStreamQueued(window->audioStream) >= targetQueuedBytes){
+    if(SDL_GetAudioStreamQueued(window->audioStream) > targetQueuedBytes){
         SDL_Delay(1);
         return;
     }
 
     cpu.executeInstruction();
-    std::vector<float> audio;
-    apu.getSamples(audio);
+    std::vector<std::int16_t> audio;
+    audio = apu.take_samples();
 
     if (!audio.empty() &&
         !SDL_PutAudioStreamData(
             window->audioStream,
             audio.data(),
-            static_cast<int>(audio.size() * sizeof(float)))) {
+            static_cast<int>(audio.size() * sizeof(std::int16_t)))) {
         throw std::runtime_error(SDL_GetError());
     }
     

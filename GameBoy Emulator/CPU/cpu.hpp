@@ -10,27 +10,27 @@
 
 struct CPU_Registers{
     union{
-        std::uint16_t af = 0x01B0;
+        std::uint16_t af = 0x0000;
         struct{ std::uint8_t f; std::uint8_t a; };
     };
     
     union{
-        std::uint16_t bc = 0x0013;
+        std::uint16_t bc = 0x0000;
         struct{ std::uint8_t c; std::uint8_t b; };
     };
     
     union{
-        std::uint16_t de = 0x00D8;
+        std::uint16_t de = 0x0000;
         struct{ std::uint8_t e; std::uint8_t d; };
     };
     
     union{
-        std::uint16_t hl = 0x014D;
+        std::uint16_t hl = 0x0000;
         struct{ std::uint8_t l; std::uint8_t h; };
     };
     
-    std::uint16_t sp = 0xFFFE;
-    std::uint16_t pc = 0x0100;
+    std::uint16_t sp = 0x0000;
+    std::uint16_t pc = 0x0000;
     
 };
 

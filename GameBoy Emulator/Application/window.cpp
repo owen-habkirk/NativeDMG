@@ -17,9 +17,9 @@ Window::Window(const std::string& title, int width, int height)
     }
     
     SDL_AudioSpec spec{
-        SDL_AUDIO_F32,
+        SDL_AUDIO_S16,
         2,
-        static_cast<int>(APU::SAMPLE_RATE)
+        static_cast<int>(gb::Apu::kSampleRate)
     };
 
     audioStream = SDL_OpenAudioDeviceStream(
@@ -43,7 +43,7 @@ Window::Window(const std::string& title, int width, int height)
     }
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
 
-    SDL_Surface* homeScreen = SDL_LoadPNG("GameBoy Emulator/NativeDMG home screen.png");
+    SDL_Surface* homeScreen = SDL_LoadPNG("Documents/NativeDMG home screen.png");
     if(!homeScreen){
         throw std::runtime_error(SDL_GetError());
     }

@@ -13,10 +13,6 @@ void application::update(){
     const auto event = window.pollEvents();
     
     for(std::size_t i = 0; i < event.size(); ++i){
-        if(event[i].gbutton.button == SDL_GAMEPAD_BUTTON_TOUCHPAD){
-            bool isFullscreen = (SDL_GetWindowFlags(window.getWindow()) & SDL_WINDOW_FULLSCREEN) != 0;
-            SDL_SetWindowFullscreen(window.getWindow(), !isFullscreen);
-        }
         if(event[i].type == SDL_EVENT_DROP_FILE){
             if(!emulating){
                 nativeDMG = new emulator(event[i].drop.data, &window);
@@ -38,7 +34,9 @@ void application::update(){
     if(emulating){
         nativeDMG->update(event);
     }else{
-        window.drawHomeScreen();
+        window.clear();
+        window.present();
+        //window.drawHomeScreen();
     }
     
     

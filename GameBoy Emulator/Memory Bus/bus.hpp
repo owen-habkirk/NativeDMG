@@ -11,7 +11,9 @@
 #include "../Cartridge/Cartridge.hpp"
 #include "../cppu-main/include/cppu/ppu.hpp"
 #include "../Joypad/joypad.hpp"
-#include "../APU/apu.hpp"
+#include "../APU/apu.h"
+
+std::vector<std::uint8_t> loadBootRom(const char* filepath);
 
 class Timer;
 
@@ -28,13 +30,14 @@ struct interruptController{
 
 class Bus{
 private:
+    std::vector<std::uint8_t> bootRom;
+    bool bootRomEnabled = true;
     
     std::unique_ptr<CartridgeImage> cartridge;
     Timer* timer = nullptr;
     cppu::PPU* ppu = nullptr;
     joypad* pad = nullptr;
-    APU* apu = nullptr;
-    
+    gb::Apu* apu = nullptr;
     
     //std::array<std::uint8_t, 0x2000>    vram{};
     std::array<std::uint8_t, 0x2000>    wram{};
@@ -53,9 +56,11 @@ private:
 public:
     interruptController interrupts;
     
-    Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
+    Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {
+        bootRom = loadBootRom("Documents/dmg_boot.bin");
+    }
     
-    void setObjects(Timer* timerInstance, cppu::PPU* ppuInstance, joypad* joypadInstance, APU* apuInstance){
+    void setObjects(Timer* timerInstance, cppu::PPU* ppuInstance, joypad* joypadInstance, gb::Apu* apuInstance){
         timer = timerInstance;
         ppu = ppuInstance;
         pad = joypadInstance;
@@ -83,5 +88,4 @@ public:
     
     void tickDevices(int cycles);
     
-    void clockApuFrameSequencer(){ apu->clockFrameSequencer(); };
 };

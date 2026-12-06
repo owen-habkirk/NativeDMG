@@ -1,746 +1,358 @@
-//
-//  apu.cpp
-//  GameBoy Emulator
-//
-//  Created by Owen Habkirk on 12/5/26.
-//
+#include "apu.h"
 
-#include "apu.hpp"
+namespace gb {
 
-void APU::tickSquare(squareChannel& channel){
-    if(!channel.enabled){
-        return;
-    }
-    
-    if(channel.timer > 0){
-        channel.timer--;
-    }
-    
-    if(channel.timer == 0){
-        channel.timer = (2048 - channel.frequency) * 4;
-        
-        channel.dutyPosition = (channel.dutyPosition + 1) & 7;
-    }
+namespace {
+
+constexpr std::uint8_t kDutyTable[4] = {0x01, 0x81, 0x87, 0x7E};  // bit i = duty step i
+
+// Readback OR-masks for FF10-FF26 (unused bits read as 1).
+constexpr std::uint8_t kReadMask[0x17] = {
+    0x80, 0x3F, 0x00, 0xFF, 0xBF,  // NR10-NR14
+    0xFF, 0x3F, 0x00, 0xFF, 0xBF,  // FF15, NR21-NR24
+    0x7F, 0xFF, 0x9F, 0xFF, 0xBF,  // NR30-NR34
+    0xFF, 0xFF, 0x00, 0x00, 0xBF,  // FF1F, NR41-NR44
+    0x00, 0x00, 0x70,              // NR50-NR52
+};
+
+int noise_period(std::uint8_t nr43) {
+  const int r = nr43 & 7;
+  const int divisor = r == 0 ? 8 : r * 16;
+  return divisor << (nr43 >> 4);
 }
 
-float APU::outputSquare(squareChannel& channel) const {
-    if(!channel.enabled || !channel.dacEnabled){
-        return 0.0f;
-    }
-    
-    static constexpr std::array<std::uint8_t, 4> DUTY_PATTERNS = {
-        0b00000001,
-        0b10000001,
-        0b10000111,
-        0b01111110
-    };
-    
-    std::uint8_t bit = (DUTY_PATTERNS[channel.duty] >> (7 - channel.dutyPosition)) & 1;
-    
-    return bit ? static_cast<float>(channel.volume) : 0.0f;
+}  // namespace
+
+Apu::Apu() {
+  // Post-boot register values; channels start idle (games retrigger anyway).
+  regs_[0x00] = 0x80;
+  regs_[0x01] = 0xBF;
+  regs_[0x02] = 0xF3;
+  regs_[0x06] = 0x3F;
+  regs_[0x0A] = 0x7F;
+  regs_[0x0B] = 0xFF;
+  regs_[0x0C] = 0x9F;
+  regs_[0x10] = 0xFF;
+  regs_[0x14] = 0x77;
+  regs_[0x15] = 0xF3;
+  p1_.nr1 = 0xBF;
+  p1_.nr2 = 0xF3;
+  nr50_ = 0x77;
+  nr51_ = 0xF3;
 }
 
-
-void APU::triggerSquare(squareChannel& channel, bool isSquare1){
-    channel.enabled = channel.dacEnabled;
-
-    channel.timer = (2048 - channel.frequency) * 4;
-    channel.volume = channel.initialVolume;
-    channel.envelopeTimer =
-    channel.envelopePeriod == 0 ? 8 : channel.envelopePeriod;
-
-    if(channel.length == 0){
-        channel.length = 64;
-        if(channel.lengthEnabled && (frameStep & 1)){
-            --channel.length;
-        }
-    }
-    
-    if(isSquare1){
-        sweepShadowFrequency = square1.frequency;
-        
-        sweepTimer = sweepPeriod == 0 ? 8 : sweepPeriod;
-        
-        sweepEnabled = sweepPeriod != 0 || sweepShift != 0;
-        
-        sweepNegateUsed = false;
-        
-        if(sweepShift != 0){
-            std::uint16_t result;
-            if(!calculateSweepFrequency(result)){
-                square1.enabled = false;
-            }
-        }
-    }
+void Apu::power_off() {
+  p1_ = Pulse{};
+  p2_ = Pulse{};
+  nr10_ = 0;
+  sweep_enabled_ = false;
+  wave_dac_ = false;
+  nr32_ = 0;
+  wave_freq_ = 0;
+  wave_length_enable_ = false;
+  wave_enabled_ = false;
+  nr42_ = 0;
+  nr43_ = 0;
+  noise_length_enable_ = false;
+  noise_enabled_ = false;
+  nr50_ = 0;
+  nr51_ = 0;
+  fs_step_ = 0;
+  fs_counter_ = 0;
+  regs_.fill(0);
 }
 
-
-void APU::tickWave(){
-    if(!wave.enabled){
-        return;
-    }
-
-    if(wave.timer > 0){
-        wave.timer--;
-    }
-
-    if(wave.timer == 0){
-        wave.timer = (2048 - wave.frequency) * 2;
-
-        wave.position = (wave.position + 1) & 31;
-        
-        const std::uint8_t byte = waveRam[wave.position / 2];
-        wave.sampleBuffer = (wave.position & 1) ? (byte & 0x0F) : (byte >> 4);
-        waveRamAccessThisCycle = true;
-    }
+void Apu::clock_length() {
+  auto clock_one = [](bool enable, int& length, bool& enabled) {
+    if (enable && length > 0 && --length == 0) enabled = false;
+  };
+  clock_one(p1_.length_enable, p1_.length, p1_.enabled);
+  clock_one(p2_.length_enable, p2_.length, p2_.enabled);
+  clock_one(wave_length_enable_, wave_length_, wave_enabled_);
+  clock_one(noise_length_enable_, noise_length_, noise_enabled_);
 }
 
-float APU::outputWave() const {
-    if(!wave.enabled || !wave.dacEnabled){
-        return 0.0f;
-    }
-    
-    switch(wave.volumeCode){
-        case 0: return 0.0f;
-        case 1: return static_cast<float>(wave.sampleBuffer);
-        case 2: return static_cast<float>(wave.sampleBuffer >> 1);
-        case 3: return static_cast<float>(wave.sampleBuffer >> 2);
-    }
-    
-    return 0.0f;
+void Apu::clock_envelope_one(Pulse& p) {
+  const int period = p.nr2 & 7;
+  if (period == 0) return;
+  if (--p.env_timer <= 0) {
+    p.env_timer = period;
+    if ((p.nr2 & 8) && p.volume < 15) ++p.volume;
+    if (!(p.nr2 & 8) && p.volume > 0) --p.volume;
+  }
 }
 
-
-void APU::triggerWave(){
-    const bool wasActive = wave.enabled;
-    const std::size_t byteIndex = wave.position / 2;
-
-    if(wasActive && waveRamAccessThisCycle){
-        if(byteIndex < 4){
-            waveRam[0] = waveRam[byteIndex];
-        }else{
-            const std::size_t sourceStart = (byteIndex / 4) * 4;
-            const std::array<std::uint8_t, 4> copiedBytes = {
-                waveRam[sourceStart],
-                waveRam[sourceStart + 1],
-                waveRam[sourceStart + 2],
-                waveRam[sourceStart + 3]
-            };
-
-            for(std::size_t i = 0; i < copiedBytes.size(); ++i){
-                waveRam[i] = copiedBytes[i];
-            }
-        }
-    }
-
-    wave.enabled = wave.dacEnabled;
-
-    if(wave.length == 0){
-        if(wave.lengthEnabled && (frameStep % 2) == 1){
-            wave.length = 255;
-        }else{
-            wave.length = 256;
-        }
-    }
-
-    wave.position = 0;
-    wave.timer = (2048 - wave.frequency) * 2;
+void Apu::clock_envelopes() {
+  clock_envelope_one(p1_);
+  clock_envelope_one(p2_);
+  const int period = nr42_ & 7;
+  if (period != 0 && --noise_env_timer_ <= 0) {
+    noise_env_timer_ = period;
+    if ((nr42_ & 8) && noise_volume_ < 15) ++noise_volume_;
+    if (!(nr42_ & 8) && noise_volume_ > 0) --noise_volume_;
+  }
 }
 
-void APU::tickNoise(){
-    if(!noise.enabled){
-        return;
-    }
-    
-    if(noise.timer > 0){
-        noise.timer--;
-    }
-    
-    if(noise.timer == 0){
-        static constexpr std::array<std::uint8_t, 8> divisors = { 8, 16, 32, 48, 64, 80, 96, 112 };
-        
-        noise.timer = divisors[noise.divisorCode] << noise.clockShift;
-        
-        if(noise.clockShift >= 14){
-            return;
-        }
-        
-        std::uint16_t feedback = (noise.lfsr & 1) ^ ((noise.lfsr >> 1) & 1);
-        
-        noise.lfsr >>= 1;
-        noise.lfsr |= feedback << 14;
-        
-        if(noise.widthMode){
-            noise.lfsr &= ~(1 << 6);
-            noise.lfsr |= feedback << 6;
-        }
-    }
+int Apu::sweep_calc() {
+  const int shift = nr10_ & 7;
+  int delta = sweep_shadow_ >> shift;
+  int next = (nr10_ & 8) ? sweep_shadow_ - delta : sweep_shadow_ + delta;
+  if (next > 2047) p1_.enabled = false;
+  return next;
 }
 
-float APU::outputNoise() const {
-    if(!noise.enabled || !noise.dacEnabled){
-        return 0.0f;
-    }
-    
-    std::uint8_t bit = noise.lfsr & 1;
-    
-    return bit == 0 ? static_cast<float>(noise.volume) : 0.0f;
+void Apu::clock_sweep() {
+  if (!sweep_enabled_) return;
+  if (--sweep_timer_ > 0) return;
+  const int period = (nr10_ >> 4) & 7;
+  sweep_timer_ = period == 0 ? 8 : period;
+  if (period == 0) return;
+  const int next = sweep_calc();
+  if (next <= 2047 && (nr10_ & 7) != 0) {
+    sweep_shadow_ = static_cast<std::uint16_t>(next);
+    p1_.freq = static_cast<std::uint16_t>(next);
+    sweep_calc();  // second overflow check, result discarded
+  }
 }
 
-void APU::triggerNoise(){
-    noise.enabled = noise.dacEnabled;
-    
-    if(noise.length == 0){
-        if(noise.lengthEnabled && (frameStep % 2) == 1){
-            noise.length = 63;
-        }else{
-            noise.length = 64;
-        }
-    }
-    
-    noise.lfsr = 0x7FFF;
-    
-    noise.volume = noise.initialVolume;
-    
-    noise.envelopeTimer = noise.envelopePeriod == 0 ? 8 : noise.envelopePeriod;
-    
-    static constexpr std::array<std::uint8_t, 8> divisors = { 8, 16, 32, 48, 64, 80, 96, 112 };
-    
-    noise.timer = divisors[noise.divisorCode] << noise.clockShift;
+void Apu::step_frame_sequencer() {
+  switch (fs_step_) {
+    case 0: clock_length(); break;
+    case 2: clock_length(); clock_sweep(); break;
+    case 4: clock_length(); break;
+    case 6: clock_length(); clock_sweep(); break;
+    case 7: clock_envelopes(); break;
+    default: break;
+  }
+  fs_step_ = (fs_step_ + 1) & 7;
 }
 
-void APU::clockLengthCounters(){
-    if(square1.lengthEnabled && square1.length > 0){
-        square1.length--;
-        
-        if(square1.length == 0){
-            square1.enabled = false;
-        }
-    }
-    
-    if(square2.lengthEnabled && square2.length > 0){
-        square2.length--;
-        
-        if(square2.length == 0){
-            square2.enabled = false;
-        }
-    }
-    
-    if(wave.lengthEnabled && wave.length > 0){
-        wave.length--;
-        
-        if(wave.length == 0){
-            wave.enabled = false;
-        }
-    }
-    
-    if(noise.lengthEnabled && noise.length > 0){
-        noise.length--;
-        
-        if(noise.length == 0){
-            noise.enabled = false;
-        }
-    }
+void Apu::trigger_pulse(Pulse& p, bool with_sweep) {
+  p.enabled = p.dac_on();
+  if (p.length == 0) p.length = 64;
+  p.timer = (2048 - p.freq) * 4;
+  p.volume = p.nr2 >> 4;
+  p.env_timer = p.nr2 & 7;
+  if (with_sweep) {
+    sweep_shadow_ = p.freq;
+    const int period = (nr10_ >> 4) & 7;
+    sweep_timer_ = period == 0 ? 8 : period;
+    sweep_enabled_ = period != 0 || (nr10_ & 7) != 0;
+    if ((nr10_ & 7) != 0) sweep_calc();
+  }
 }
 
-void APU::clockEnvelopes(){
-    auto clockEnvelope = [](auto& channel){
-        if(!channel.enabled || channel.envelopePeriod == 0){
-            return;
-        }
-        
-        if(channel.envelopeTimer > 0){
-            channel.envelopeTimer--;
-        }
-        
-        if(channel.envelopeTimer == 0){
-            channel.envelopeTimer = channel.envelopePeriod;
-            
-            if(channel.envelopeIncrease){
-                if(channel.volume < 15){
-                    channel.volume++;
-                }
-            }else{
-                if(channel.volume > 0){
-                    channel.volume--;
-                }
-            }
-        }
-    };
-    
-    clockEnvelope(square1);
-    clockEnvelope(square2);
-    clockEnvelope(noise);
+void Apu::trigger_wave() {
+  wave_enabled_ = wave_dac_;
+  if (wave_length_ == 0) wave_length_ = 256;
+  wave_timer_ = (2048 - wave_freq_) * 2;
+  wave_pos_ = 0;
 }
 
-bool APU::calculateSweepFrequency(std::uint16_t& result){
-    int delta = sweepShadowFrequency >> sweepShift;
-
-    int newFrequency;
-
-    if(sweepNegate){
-        newFrequency = sweepShadowFrequency - delta;
-        sweepNegateUsed = true;
-    }else{
-        newFrequency = sweepShadowFrequency + delta;
-    }
-
-    if(newFrequency < 0 || newFrequency > 2047){
-        return false;
-    }
-
-    result = static_cast<std::uint16_t>(newFrequency);
-    return true;
+void Apu::trigger_noise() {
+  noise_enabled_ = (nr42_ & 0xF8) != 0;
+  if (noise_length_ == 0) noise_length_ = 64;
+  noise_timer_ = noise_period(nr43_);
+  noise_volume_ = nr42_ >> 4;
+  noise_env_timer_ = nr42_ & 7;
+  lfsr_ = 0x7FFF;
 }
 
-void APU::clockSweep(){
-    if(sweepTimer > 0){
-        sweepTimer--;
-    }
+void Apu::emit_sample() {
+  int out[4] = {0, 0, 0, 0};
+  if (p1_.enabled && p1_.dac_on()) {
+    const int bit = (kDutyTable[p1_.nr1 >> 6] >> p1_.duty_pos) & 1;
+    out[0] = (bit ? p1_.volume : 0) * 2 - 15;
+  }
+  if (p2_.enabled && p2_.dac_on()) {
+    const int bit = (kDutyTable[p2_.nr1 >> 6] >> p2_.duty_pos) & 1;
+    out[1] = (bit ? p2_.volume : 0) * 2 - 15;
+  }
+  if (wave_enabled_ && wave_dac_) {
+    static constexpr int kShift[4] = {4, 0, 1, 2};
+    out[2] = (wave_sample_ >> kShift[(nr32_ >> 5) & 3]) * 2 - 15;
+  }
+  if (noise_enabled_ && (nr42_ & 0xF8) != 0) {
+    out[3] = ((~lfsr_ & 1) ? noise_volume_ : 0) * 2 - 15;
+  }
 
-    if(sweepTimer != 0){
-        return;
-    }
+  int left = 0, right = 0;
+  for (int ch = 0; ch < 4; ++ch) {
+    if (nr51_ & (0x10 << ch)) left += out[ch];
+    if (nr51_ & (0x01 << ch)) right += out[ch];
+  }
+  left *= ((nr50_ >> 4) & 7) + 1;
+  right *= (nr50_ & 7) + 1;
 
-    sweepTimer = sweepPeriod == 0 ? 8 : sweepPeriod;
-
-    if(!sweepEnabled || sweepPeriod == 0){
-        return;
-    }
-
-    if(sweepShift == 0){
-        return;
-    }
-
-    std::uint16_t newFrequency;
-
-    if(!calculateSweepFrequency(newFrequency)){
-        square1.enabled = false;
-        return;
-    }
-
-    sweepShadowFrequency = newFrequency;
-    square1.frequency = newFrequency;
-
-        // Perform the second overflow check.
-    std::uint16_t ignored;
-
-    if(!calculateSweepFrequency(ignored)){
-        square1.enabled = false;
-    }
+  // ~30Hz high-pass at 48kHz (charge factor exp(-2*pi*30/48000)).
+  constexpr double kCharge = 0.9961;
+  const double l_in = left * 24.0;
+  const double r_in = right * 24.0;
+  const double l_out = l_in - cap_left_;
+  const double r_out = r_in - cap_right_;
+  cap_left_ = l_in - l_out * kCharge;
+  cap_right_ = r_in - r_out * kCharge;
+  const auto clamp = [](double v) {
+    if (v > 32767.0) return std::int16_t{32767};
+    if (v < -32768.0) return std::int16_t{-32768};
+    return static_cast<std::int16_t>(v);
+  };
+  samples_.push_back(clamp(l_out));
+  samples_.push_back(clamp(r_out));
+  if (samples_.size() > kSampleRate * 4)  // ~1s undrained: keep the tail
+    samples_.erase(samples_.begin(), samples_.begin() + kSampleRate * 2);
 }
 
-void APU::write(std::uint16_t address, std::uint8_t value){
-    if(address >= 0xFF30 && address <= 0xFF3F){
-        if(!wave.enabled || waveRamAccessThisCycle){
-            waveRam[address - 0xFF30] = value;
-        }
-        return;
+void Apu::tick(int tcycles) {
+  for (int i = 0; i < tcycles; ++i) {
+    if (power_) {
+      if (++fs_counter_ >= 8192) {
+        fs_counter_ = 0;
+        step_frame_sequencer();
+      }
+      if (--p1_.timer <= 0) {
+        p1_.timer += (2048 - p1_.freq) * 4;
+        p1_.duty_pos = (p1_.duty_pos + 1) & 7;
+      }
+      if (--p2_.timer <= 0) {
+        p2_.timer += (2048 - p2_.freq) * 4;
+        p2_.duty_pos = (p2_.duty_pos + 1) & 7;
+      }
+      if (--wave_timer_ <= 0) {
+        wave_timer_ += (2048 - wave_freq_) * 2;
+        wave_pos_ = (wave_pos_ + 1) & 31;
+        const std::uint8_t byte = wave_ram_[wave_pos_ >> 1];
+        wave_sample_ = (wave_pos_ & 1) ? (byte & 0x0F) : (byte >> 4);
+      }
+      if (--noise_timer_ <= 0) {
+        noise_timer_ += noise_period(nr43_);
+        const std::uint16_t bit = (lfsr_ ^ (lfsr_ >> 1)) & 1;
+        lfsr_ = static_cast<std::uint16_t>((lfsr_ >> 1) | (bit << 14));
+        if (nr43_ & 8)
+          lfsr_ = static_cast<std::uint16_t>((lfsr_ & ~0x40) | (bit << 6));
+      }
     }
-    
-    if(address < 0xFF10 || address > 0xFF26){
-        return;
+    sample_acc_ += kSampleRate;
+    if (sample_acc_ >= kClockRate) {
+      sample_acc_ -= kClockRate;
+      emit_sample();
     }
-    
-    if(address == 0xFF26){
-        bool newPower = (value & 0x80) != 0;
-        if(powered && !newPower){
-            powered = false;
-            
-            registers.fill(0);
-            
-            square1 = {};
-            square2 = {};
-            wave = {};
-            noise = {};
-            
-            channelRouting = 0;
-            masterVolumeLeft = 0;
-            masterVolumeRight = 0;
-            vinLeft = false;
-            vinRight = false;
-
-            sweepShadowFrequency = 0;
-            sweepTimer = 0;
-            sweepPeriod = 0;
-            sweepShift = 0;
-            sweepNegate = false;
-            sweepEnabled = false;
-            sweepNegateUsed = false;
-            
-            frameStep = 0;
-        }else if(!powered && newPower){
-            powered = true;
-            frameStep = 0;
-        }
-        return;
-    }
-    
-    if(!powered){
-        switch(address){
-            case 0xFF11:
-                square1.length = 64 - (value & 0x3F);
-                break;
-                
-            case 0xFF16:
-                square2.length = 64 - (value & 0x3F);
-                break;
-                
-            case 0xFF1B:
-                wave.length = 256 - value;
-                break;
-                
-            case 0xFF20:
-                noise.length = 64 - (value & 0x3F);
-                break;
-        }
-        return;
-    }
-    
-    registers[address - 0xFF10] = value;
-    
-    switch(address){
-        case 0xFF10:{
-            const bool newNegate = (value & 0x08) != 0;
-            
-            if(sweepNegate && !newNegate && sweepNegateUsed){
-                square1.enabled = false;
-            }
-            
-            sweepPeriod = (value >> 4) & 7;
-            sweepNegate = value & 0x08;
-            sweepShift = value & 7;
-            break;
-        }
-            
-        case 0xFF11:
-            square1.duty = value >> 6;
-            square1.length = 64 - (value & 0x3F);
-            break;
-            
-        case 0xFF12:
-            square1.initialVolume = value >> 4;
-            square1.envelopeIncrease = value & 0x08;
-            square1.envelopePeriod = value & 7;
-            square1.dacEnabled = (value & 0xF8) != 0;
-            if(!square1.dacEnabled){
-                square1.enabled = false;
-            }
-            break;
-            
-        case 0xFF13:
-            square1.frequency = (square1.frequency & 0x700) | value;
-            break;
-            
-        case 0xFF14: {
-            const bool trigger = (value & 0x80) != 0;
-            const bool newLengthEnabled = (value & 0x40) != 0;
-
-            if(!square1.lengthEnabled && newLengthEnabled && (frameStep & 1) && square1.length > 0){
-                --square1.length;
-
-                if(square1.length == 0 && !trigger){
-                    square1.enabled = false;
-                }
-            }
-
-            square1.frequency = (square1.frequency & 0xFF) | ((value & 7) << 8);
-            square1.lengthEnabled = newLengthEnabled;
-
-            if(trigger){
-                triggerSquare(square1, true);
-            }
-            break;
-        }
-            
-            
-        case 0xFF16:
-            square2.duty = value >> 6;
-            square2.length = 64 - (value & 0x3F);
-            break;
-            
-        case 0xFF17:
-            square2.initialVolume = value >> 4;
-            square2.envelopeIncrease = value & 0x08;
-            square2.envelopePeriod = value & 7;
-            square2.dacEnabled = (value & 0xF8) != 0;
-            if(!square2.dacEnabled){
-                square2.enabled = false;
-            }
-            break;
-            
-        case 0xFF18:
-            square2.frequency = (square2.frequency & 0x700) | value;
-            break;
-            
-        case 0xFF19:{
-            const bool trigger = (value & 0x80) != 0;
-            const bool newLengthEnabled = (value & 0x40) != 0;
-            
-            if(!square2.lengthEnabled && newLengthEnabled && (frameStep & 1) && square2.length > 0){
-                --square2.length;
-                
-                if(square2.length == 0 && !trigger){
-                    square2.enabled = false;
-                }
-            }
-            
-            square2.frequency = (square2.frequency & 0xFF) | ((value & 7) << 8);
-            square2.lengthEnabled = newLengthEnabled;
-            
-            if(trigger){
-                triggerSquare(square2, false);
-            }
-            break;
-        }
-            
-            
-        case 0xFF1A:
-            wave.dacEnabled = value & 0x80;
-            if(!wave.dacEnabled){
-                wave.enabled = false;
-            }
-            break;
-            
-        case 0xFF1B:
-            wave.length = 256 - value;
-            break;
-            
-        case 0xFF1C:
-            wave.volumeCode = (value >> 5) & 3;
-            break;
-            
-        case 0xFF1D:
-            wave.frequency = (wave.frequency & 0x700) | value;
-            break;
-            
-        case 0xFF1E:{
-            const bool trigger = (value & 0x80) != 0;
-            const bool newLengthEnabled = (value & 0x40) != 0;
-            
-            if(!wave.lengthEnabled && newLengthEnabled && (frameStep & 1) && wave.length > 0){
-                --wave.length;
-                
-                if(wave.length == 0 && !trigger){
-                    wave.enabled = false;
-                }
-            }
-            
-            wave.frequency = (wave.frequency & 0xFF) | ((value & 7) << 8);
-            wave.lengthEnabled = newLengthEnabled;
-            
-            if(trigger){
-                triggerWave();
-            }
-            break;
-        }
-            
-            
-        case 0xFF20:
-            noise.length = 64 - (value & 0x3F);
-            break;
-            
-        case 0xFF21:
-            noise.initialVolume = value >> 4;
-            noise.envelopeIncrease = value & 0x08;
-            noise.envelopePeriod = value & 7;
-            noise.dacEnabled = (value & 0xF8) != 0;
-            if(!noise.dacEnabled){
-                noise.enabled = false;
-            }
-            break;
-            
-        case 0xFF22:
-            noise.clockShift = value >> 4;
-            noise.widthMode = value & 0x08;
-            noise.divisorCode = value & 7;
-            break;
-            
-        case 0xFF23:{
-            const bool trigger = (value & 0x80) != 0;
-            const bool newLengthEnabled = (value & 0x40) != 0;
-            
-            if(!noise.lengthEnabled && newLengthEnabled && (frameStep & 1) && noise.length > 0){
-                --noise.length;
-                
-                if(noise.length == 0 && !trigger){
-                    noise.enabled = false;
-                }
-            }
-            
-            //noise.frequency = (noise.frequency & 0xFF) | ((value & 7) << 8);
-            noise.lengthEnabled = newLengthEnabled;
-            
-            if(trigger){
-                triggerNoise();
-            }
-            break;
-        }
-            
-        case 0xFF24:
-            vinLeft = (value & 0x80) != 0;
-            masterVolumeLeft = (value >> 4) & 0x07;
-            
-            vinRight = (value & 0x08) != 0;
-            masterVolumeRight = value & 0x07;
-            break;
-            
-        case 0xFF25:
-            channelRouting = value;
-            break;
-    }
+  }
 }
 
-
-std::uint8_t APU::read(std::uint16_t address) const {
-    if(address >= 0xFF30 && address <= 0xFF3F){
-        if(wave.enabled && !waveRamAccessThisCycle){
-            return 0xFF;
-        }
-        return waveRam[address - 0xFF30];
-    }
-    
-    if(address < 0xFF10 || address > 0xFF26){
-        return 0xFF;
-    }
-    
-    if(address == 0xFF26){
-        return (powered ? 0x80 : 0x00)
-        | 0x70
-        | (noise.enabled ? 0x08 : 0)
-        | (wave.enabled ? 0x04 : 0)
-        | (square2.enabled ? 0x02 : 0)
-        | (square1.enabled ? 0x01 : 0);
-    }
-    
-    static constexpr std::array<std::uint8_t, 0x17> readMasks = {
-        0x80, 0x3F, 0x00, 0xFF, 0xBF,
-        0xFF, 0x3F, 0x00, 0xFF, 0xBF,
-        0x7F, 0xFF, 0x9F, 0xFF, 0xBF,
-        0xFF, 0x3F, 0x00, 0x00, 0xBF,
-        0x00, 0x00, 0x00
-    };
-    
-    std::uint8_t index = address - 0xFF10;
-    
-    return  registers[index] | readMasks[index];
+std::vector<std::int16_t> Apu::take_samples() {
+  std::vector<std::int16_t> out;
+  out.swap(samples_);
+  return out;
 }
 
-void APU::mixAudio(float& left, float& right){
-    std::array<float, 4> channels = {
-        outputSquare(square1),
-        outputSquare(square2),
-        outputWave(),
-        outputNoise()
-    };
-    
-    const std::array<bool, 4> dacEnabled = { square1.dacEnabled, square2.dacEnabled, wave.dacEnabled, noise.dacEnabled };
-    
-    float leftMix = 0.0f;
-    float rightMix = 0.0f;
-    //int leftActiveCount = 0;
-    //int rightActiveCount = 0;
-    
-    for(int i = 0; i < 4; i++){
-        if(!dacEnabled[i]){
-            continue;
-        }
-        
-        const float analogOutput = 1.0f - (2.0f * channels[i] / 15.0f);
-        
-        if(channelRouting & (1 << (i + 4))){
-            leftMix += analogOutput;
-            //leftActiveCount++;
-        }
-        
-        if(channelRouting & (1 << i)){
-            rightMix += analogOutput;
-            //rightActiveCount++;
-        }
-    }
-    
-    /*if(leftActiveCount > 0){
-        leftMix /= static_cast<float>(leftActiveCount);
-    }
-    
-    if(rightActiveCount > 0){
-        rightMix /= static_cast<float>(rightActiveCount);
-    }*/
-    constexpr float channelMixGain = 0.25f;
-    left = leftMix * channelMixGain * ((masterVolumeLeft + 1) / 8.0f);
-    right = rightMix * channelMixGain * ((masterVolumeRight + 1) / 8.0f);
+std::uint8_t Apu::read(std::uint16_t addr) const {
+  if (addr >= 0xFF30 && addr <= 0xFF3F) return wave_ram_[addr - 0xFF30];
+  if (addr == 0xFF26) {
+    std::uint8_t v = 0x70;
+    if (power_) v |= 0x80;
+    if (p1_.enabled) v |= 0x01;
+    if (p2_.enabled) v |= 0x02;
+    if (wave_enabled_) v |= 0x04;
+    if (noise_enabled_) v |= 0x08;
+    return v;
+  }
+  if (addr >= 0xFF10 && addr <= 0xFF25)
+    return regs_[addr - 0xFF10] | kReadMask[addr - 0xFF10];
+  return 0xFF;  // FF27-FF2F
 }
 
-void APU::generateSample(){
-    float left = 0.0f;
-    float right = 0.0f;
-    
-    mixAudio(left, right);
-    
-    constexpr float kHighPass = 0.997385f;
-    const float filteredLeft = left - previousInputLeft + kHighPass * previousOutputLeft;
-    const float filteredRight = right - previousInputRight + kHighPass * previousOutputRight;
-    
-    previousInputLeft = left;
-    previousOutputLeft = filteredLeft;
-    previousInputRight = right;
-    previousOutputRight = filteredRight;
-    
-    if(samples.size() == MAX_QUEUED_FRAMES){
-        samples.pop_front();
-    }
-    
-    samples.push_back({filteredLeft, filteredRight});
+void Apu::write(std::uint16_t addr, std::uint8_t value) {
+  if (addr >= 0xFF30 && addr <= 0xFF3F) {
+    wave_ram_[addr - 0xFF30] = value;
+    return;
+  }
+  if (addr == 0xFF26) {
+    const bool on = value & 0x80;
+    if (power_ && !on) power_off();
+    power_ = on;
+    return;
+  }
+  if (!power_ || addr < 0xFF10 || addr > 0xFF25) return;
+  regs_[addr - 0xFF10] = value;
+
+  switch (addr) {
+    case 0xFF10:
+      nr10_ = value;
+      break;
+    case 0xFF11:
+      p1_.nr1 = value;
+      p1_.length = 64 - (value & 0x3F);
+      break;
+    case 0xFF12:
+      p1_.nr2 = value;
+      if (!p1_.dac_on()) p1_.enabled = false;
+      break;
+    case 0xFF13:
+      p1_.freq = static_cast<std::uint16_t>((p1_.freq & 0x700) | value);
+      break;
+    case 0xFF14:
+      p1_.freq = static_cast<std::uint16_t>((p1_.freq & 0xFF) | ((value & 7) << 8));
+      p1_.length_enable = value & 0x40;
+      if (value & 0x80) trigger_pulse(p1_, true);
+      break;
+    case 0xFF16:
+      p2_.nr1 = value;
+      p2_.length = 64 - (value & 0x3F);
+      break;
+    case 0xFF17:
+      p2_.nr2 = value;
+      if (!p2_.dac_on()) p2_.enabled = false;
+      break;
+    case 0xFF18:
+      p2_.freq = static_cast<std::uint16_t>((p2_.freq & 0x700) | value);
+      break;
+    case 0xFF19:
+      p2_.freq = static_cast<std::uint16_t>((p2_.freq & 0xFF) | ((value & 7) << 8));
+      p2_.length_enable = value & 0x40;
+      if (value & 0x80) trigger_pulse(p2_, false);
+      break;
+    case 0xFF1A:
+      wave_dac_ = value & 0x80;
+      if (!wave_dac_) wave_enabled_ = false;
+      break;
+    case 0xFF1B:
+      wave_length_ = 256 - value;
+      break;
+    case 0xFF1C:
+      nr32_ = value;
+      break;
+    case 0xFF1D:
+      wave_freq_ = static_cast<std::uint16_t>((wave_freq_ & 0x700) | value);
+      break;
+    case 0xFF1E:
+      wave_freq_ = static_cast<std::uint16_t>((wave_freq_ & 0xFF) | ((value & 7) << 8));
+      wave_length_enable_ = value & 0x40;
+      if (value & 0x80) trigger_wave();
+      break;
+    case 0xFF20:
+      noise_length_ = 64 - (value & 0x3F);
+      break;
+    case 0xFF21:
+      nr42_ = value;
+      if ((nr42_ & 0xF8) == 0) noise_enabled_ = false;
+      break;
+    case 0xFF22:
+      nr43_ = value;
+      break;
+    case 0xFF23:
+      noise_length_enable_ = value & 0x40;
+      if (value & 0x80) trigger_noise();
+      break;
+    case 0xFF24:
+      nr50_ = value;
+      break;
+    case 0xFF25:
+      nr51_ = value;
+      break;
+    default:
+      break;
+  }
 }
 
-void APU::tick(){
-    waveRamAccessThisCycle = false;
-    
-    if(powered){
-        tickSquare(square1);
-        tickSquare(square2);
-        tickWave();
-        tickNoise();
-    }
-    
-    sampleAccumalator += SAMPLE_RATE;
-    
-    if(sampleAccumalator >= CLOCK_HZ){
-        sampleAccumalator -= CLOCK_HZ;
-        generateSample();
-    }
-}
-
-
-void APU::getSamples(std::vector<float>& output){
-    for(const auto& frame : samples){
-        output.push_back(frame[0]);
-        output.push_back(frame[1]);
-    }
-    samples.clear();
-}
-
-void APU::clockFrameSequencer(){
-    if(!powered){
-        return;
-    }
-    
-    switch(frameStep){
-        case 0:
-        case 4:
-            clockLengthCounters();
-            break;
-            
-        case 2:
-        case 6:
-            clockLengthCounters();
-            clockSweep();
-            break;
-            
-        case 7:
-            clockEnvelopes();
-            break;
-    }
-    
-    frameStep = (frameStep + 1) & 7;
-}
+}  // namespace gb

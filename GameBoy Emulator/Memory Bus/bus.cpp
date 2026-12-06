@@ -6,8 +6,35 @@
 //
 #include "bus.hpp"
 #include <iostream>
+#include <fstream>
+#include <stdexcept>
+#include <algorithm>
+#include <iterator>
 
 #include "../Timing/timer.hpp"
+
+std::vector<std::uint8_t> loadBootRom(const char* filepath){
+    std::vector<std::uint8_t> boot_rom;
+    std::ifstream file(filepath, std::ios::binary);
+    
+    if(!file.is_open()){
+        throw std::runtime_error("COULD NOT OPEN BOOT ROM");
+    }
+    
+    char byte;
+    
+    while(file.get(byte)){
+        boot_rom.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(byte)));
+    }
+    
+    if(boot_rom.size() != 256){
+        throw std::runtime_error("INVALID BOOT ROM SIZE");
+    }
+    
+    std::cout << "SUCCESSFUL BOOT ROM LOAD" << '\n';
+    
+    return boot_rom;
+}
 
 std::uint8_t Bus::read(std::uint16_t address){
     if(dmaActive && (address < 0xFF80 || address > 0xFFFE)){
@@ -18,6 +45,10 @@ std::uint8_t Bus::read(std::uint16_t address){
 }
     
 std::uint8_t Bus::readMapped(std::uint16_t address){
+    if(bootRomEnabled && address <= 0x00FF){
+        return bootRom[address];
+    }
+    
     if(address == 0xFF00){
         return pad->read();
     }
@@ -174,6 +205,13 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     if(address <= 0xFEFF){
         return;
     }
+    
+    if(address == 0xFF50){
+        if(value != 0){
+            bootRomEnabled = false;
+        }
+        return;
+    }
 
     if(address <= 0xFF7F){
         if(address == 0xFF4D){
@@ -213,7 +251,7 @@ void Bus::tickDevices(int cycles){
     for(int cycle = 0; cycle < cycles; ++cycle){
         timer->tick();
         ppu->tick();
-        apu->tick();
+        apu->tick(1);
         
         const auto raised = ppu->take_interrupts();
         if(raised & cppu::kIntVBlank){

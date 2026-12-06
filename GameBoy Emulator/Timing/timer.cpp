@@ -52,22 +52,16 @@ void Timer::tick(){
     }
     
     const bool oldTimerSignal = timerSignal();
-    const bool oldApuSignal = (divider & 0x1000) != 0;
-
     ++divider;
 
     if(oldTimerSignal && !timerSignal()){
         incrementTIMA();
     }
 
-    if(oldApuSignal && (divider & 0x1000) == 0){
-        memory.clockApuFrameSequencer();
-    }
 }
 
 void Timer::writeDIV(){
     const bool oldTimerSignal = timerSignal();
-    const bool oldApuSignal = (divider & 0x1000) != 0;
 
     divider = 0;
 
@@ -75,9 +69,6 @@ void Timer::writeDIV(){
         incrementTIMA();
     }
 
-    if(oldApuSignal){
-        memory.clockApuFrameSequencer();
-    }
 }
 
 void Timer::writeTAC(std::uint8_t value){

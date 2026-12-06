@@ -71,6 +71,8 @@ Rom load_rom(const char* filepath){
 }
 
 
+
+
 GameFileHeader parse_header(const Rom& rom){
     if(rom.byte_string.size() < HeaderEndExclusive){
         throw std::runtime_error("ROM TOO SMALL TO CONTAIN HEADER");

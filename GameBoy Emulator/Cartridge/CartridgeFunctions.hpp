@@ -30,6 +30,7 @@ constexpr std::array<std::uint8_t, 48> OfficialNintendoLogo = {
 Rom load_rom(const char* filepath);
 
 
+
 GameFileHeader parse_header(const Rom& rom);
 
 

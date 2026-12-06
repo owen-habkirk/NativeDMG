@@ -13,6 +13,7 @@
 #include "../Timing/timer.hpp"
 #include "../cppu-main/include/cppu/ppu.hpp"
 #include "../Joypad/joypad.hpp"
+#include "../APU/apu.h"
 
 //#include "app.hpp"
 class Window;
@@ -21,12 +22,12 @@ class Window;
 class emulator{
 private:
     std::unique_ptr<CartridgeImage> cartridge;
+    gb::Apu apu;
     Bus memory;
     Timer timer;
     CPU cpu;
     cppu::PPU ppu;
     joypad pad;
-    APU apu;
     
     Window* window;
     
