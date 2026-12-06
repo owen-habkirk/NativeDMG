@@ -8,10 +8,27 @@
 #include "app.hpp"
 #include <stdexcept>
 #include <iostream>
+#include <algorithm>
 
 Window::Window(const std::string& title, int width, int height)
 : width(width), height(height), title(title){
-    if(!SDL_Init(SDL_INIT_VIDEO)){
+    if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO)){
+        throw std::runtime_error(SDL_GetError());
+    }
+    
+    SDL_AudioSpec spec{
+        SDL_AUDIO_F32,
+        2,
+        static_cast<int>(APU::SAMPLE_RATE)
+    };
+
+    audioStream = SDL_OpenAudioDeviceStream(
+        SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+
+    if (!audioStream) {
+        throw std::runtime_error(SDL_GetError());
+    }
+    if (!SDL_ResumeAudioStreamDevice(audioStream)) {
         throw std::runtime_error(SDL_GetError());
     }
     
@@ -25,25 +42,45 @@ Window::Window(const std::string& title, int width, int height)
         throw std::runtime_error(SDL_GetError());
     }
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+
+    SDL_Surface* homeScreen = SDL_LoadPNG("GameBoy Emulator/NativeDMG home screen.png");
+    if(!homeScreen){
+        throw std::runtime_error(SDL_GetError());
+    }
+
+    homeScreenTexture = SDL_CreateTextureFromSurface(renderer, homeScreen);
+    SDL_DestroySurface(homeScreen);
+    if(!homeScreenTexture){
+        throw std::runtime_error(SDL_GetError());
+    }
+    SDL_SetTextureScaleMode(homeScreenTexture, SDL_SCALEMODE_LINEAR);
     
     windowIsOpen = true;
 }
 
 Window::~Window(){
+    SDL_DestroyTexture(homeScreenTexture);
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
 }
 
-void Window::pollEvents(){
-    SDL_Event event;
+std::vector<SDL_Event> Window::pollEvents(){
+    std::vector<SDL_Event> events;
+    SDL_Event event {};
     
     while(SDL_PollEvent(&event)){
         if(event.type == SDL_EVENT_QUIT){
             windowIsOpen = false;
         }
+        if(event.type == SDL_EVENT_GAMEPAD_ADDED){
+            gamepad = SDL_OpenGamepad(event.gdevice.which);
+        }
+        events.push_back(event);
     }
+    
+    return events;
 }
 
 void Window::clear(){
@@ -88,13 +125,73 @@ void Window::drawFrame(const std::uint8_t* frame){
         return;
     }
     
-    const SDL_FRect destination{ 0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height) };
+    
+    int outputWidth = 0;
+    int outputHeight = 0;
+    if(!SDL_GetCurrentRenderOutputSize(renderer, &outputWidth, &outputHeight)){
+        std::cerr << "SDL_GetCurrentRenderOutputSize failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    const float imageScale = std::min(
+        static_cast<float>(outputWidth) / cppu::kScreenWidth,
+        static_cast<float>(outputHeight) / cppu::kScreenHeight);
+    const float destinationWidth = cppu::kScreenWidth * imageScale;
+    const float destinationHeight = cppu::kScreenHeight * imageScale;
+    const SDL_FRect destination{
+        (outputWidth - destinationWidth) / 2.0f,
+        (outputHeight - destinationHeight) / 2.0f,
+        destinationWidth,
+        destinationHeight
+    };
     
     if(!SDL_RenderTexture(renderer, texture, nullptr, &destination)){
         std::cerr << "SDL_RenderTexture failed: " << SDL_GetError() << '\n';
         return;
     }
     
+    if(!SDL_RenderPresent(renderer)){
+        std::cerr << "SDL_RenderPresent failed: " << SDL_GetError() << '\n';
+    }
+}
+
+void Window::drawHomeScreen(){
+    if(!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer)){
+        std::cerr << "SDL renderer clear failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    float imageWidth = 0.0f;
+    float imageHeight = 0.0f;
+    if(!SDL_GetTextureSize(homeScreenTexture, &imageWidth, &imageHeight)){
+        std::cerr << "SDL_GetTextureSize failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    int outputWidth = 0;
+    int outputHeight = 0;
+    if(!SDL_GetCurrentRenderOutputSize(renderer, &outputWidth, &outputHeight)){
+        std::cerr << "SDL_GetCurrentRenderOutputSize failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    const float imageScale = std::min(
+        static_cast<float>(outputWidth) / imageWidth,
+        static_cast<float>(outputHeight) / imageHeight);
+    const float destinationWidth = imageWidth * imageScale;
+    const float destinationHeight = imageHeight * imageScale;
+    const SDL_FRect destination{
+        (outputWidth - destinationWidth) / 2.0f,
+        (outputHeight - destinationHeight) / 2.0f,
+        destinationWidth,
+        destinationHeight
+    };
+
+    if(!SDL_RenderTexture(renderer, homeScreenTexture, nullptr, &destination)){
+        std::cerr << "SDL_RenderTexture failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
     if(!SDL_RenderPresent(renderer)){
         std::cerr << "SDL_RenderPresent failed: " << SDL_GetError() << '\n';
     }

@@ -6,6 +6,7 @@
 //
 
 #include <SDL3/SDL.h>
+#include <chrono>
 /*
 #include "Cartridge/Cartridge.hpp"
 #include "CPU/cpu.hpp"
@@ -13,10 +14,11 @@
 */
 
 #include "Application/app.hpp"
+//#include "Timing-Functions-main/timingFunctions.hpp"
 
 
 int main(){
-    application app("/Users/Owen/Downloads/GameBoy Test GB/dmg-acid2.gb", true);
+    application app;
     while(app.isOpen()){
         app.update();
     }

@@ -10,6 +10,8 @@
 
 #include "../Cartridge/Cartridge.hpp"
 #include "../cppu-main/include/cppu/ppu.hpp"
+#include "../Joypad/joypad.hpp"
+#include "../APU/apu.hpp"
 
 class Timer;
 
@@ -30,6 +32,8 @@ private:
     std::unique_ptr<CartridgeImage> cartridge;
     Timer* timer = nullptr;
     cppu::PPU* ppu = nullptr;
+    joypad* pad = nullptr;
+    APU* apu = nullptr;
     
     
     //std::array<std::uint8_t, 0x2000>    vram{};
@@ -50,7 +54,17 @@ public:
     interruptController interrupts;
     
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {}
-    void setTimerPPU(Timer* timerInstance, cppu::PPU* ppuInstance){ timer = timerInstance; ppu = ppuInstance; }
+    
+    void setObjects(Timer* timerInstance, cppu::PPU* ppuInstance, joypad* joypadInstance, APU* apuInstance){
+        timer = timerInstance;
+        ppu = ppuInstance;
+        pad = joypadInstance;
+        pad->setInterruptCallback([&](){
+            interrupts.requestInterrupt(4);
+        });
+        apu = apuInstance;
+    }
+    
     bool consumeSpeedSwitchRequest(){
         const bool prepared = speedSwitchPrepared;
         speedSwitchPrepared = false;
@@ -68,4 +82,6 @@ public:
     //const std::uint8_t ppuReadOam(std::uint16_t address) const { return oam[address - 0xFE00]; }
     
     void tickDevices(int cycles);
+    
+    void clockApuFrameSequencer(){ apu->clockFrameSequencer(); };
 };

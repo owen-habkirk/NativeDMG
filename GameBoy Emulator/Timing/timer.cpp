@@ -40,36 +40,43 @@ bool Timer::isOverflowPending() const {
     return overflowDelay >= 0;
 }
 
-void Timer::tick(int cycles){
-    //cycles *= 4;
-    for(int i = 0; i < cycles; i++){
-        if(isOverflowPending()){
-            overflowDelay--;
-            
-            if(overflowDelay == 0){
-                TIMA = TMA;
-                memory.requestInterrupt(2);
-                overflowDelay = -1;
-            }
-        }
+void Timer::tick(){
+    if(isOverflowPending()){
+        overflowDelay--;
         
-        bool oldSignal = timerSignal();
-        divider++;
-        bool newSignal = timerSignal();
-        
-        if(oldSignal && !newSignal){
-            incrementTIMA();
+        if(overflowDelay == 0){
+            TIMA = TMA;
+            memory.requestInterrupt(2);
+            overflowDelay = -1;
         }
+    }
+    
+    const bool oldTimerSignal = timerSignal();
+    const bool oldApuSignal = (divider & 0x1000) != 0;
+
+    ++divider;
+
+    if(oldTimerSignal && !timerSignal()){
+        incrementTIMA();
+    }
+
+    if(oldApuSignal && (divider & 0x1000) == 0){
+        memory.clockApuFrameSequencer();
     }
 }
 
 void Timer::writeDIV(){
-    bool oldSignal = timerSignal();
+    const bool oldTimerSignal = timerSignal();
+    const bool oldApuSignal = (divider & 0x1000) != 0;
+
     divider = 0;
-    bool newSignal = timerSignal();
-    
-    if(oldSignal && !newSignal){
+
+    if(oldTimerSignal && !timerSignal()){
         incrementTIMA();
+    }
+
+    if(oldApuSignal){
+        memory.clockApuFrameSequencer();
     }
 }
 

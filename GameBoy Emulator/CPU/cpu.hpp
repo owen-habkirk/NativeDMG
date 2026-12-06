@@ -78,7 +78,6 @@ private:
     bool halted = false;
     bool haltBug = false;
     bool stopped = false;
-    bool printDebug;
     
 private:
     void RLC(std::uint16_t opcode);
@@ -193,7 +192,7 @@ private:
     int finishInstruction(int expectedCycles, std::uint16_t startPC, std::uint8_t opcode);
     
 public:
-    CPU(Bus& bus, bool printDebug_b) : flags(registers), memory(bus), interrupts(bus.interrupts), printDebug(printDebug_b) {}
+    CPU(Bus& bus) : flags(registers), memory(bus), interrupts(bus.interrupts) {}
     
     int executeInstruction();
     

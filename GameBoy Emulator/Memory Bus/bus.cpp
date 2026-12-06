@@ -16,14 +16,22 @@ std::uint8_t Bus::read(std::uint16_t address){
 
     return readMapped(address);
 }
-
+    
 std::uint8_t Bus::readMapped(std::uint16_t address){
+    if(address == 0xFF00){
+        return pad->read();
+    }
+    
     if(address == 0xFF0F){
         return interrupts.read_IF();
     }
     
     if(address == 0xFFFF){
         return interrupts.IE;
+    }
+    
+    if(address >= 0xFF10 && address <= 0xFF3F){
+        return apu->read(address);
     }
     
     if(address >= 0xFF04 && address <= 0xFF07){
@@ -97,6 +105,10 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
     if(dmaActive && (address < 0xFF80 || address > 0xFFFE)){
         return;
     }
+    
+    if(address == 0xFF00){
+        pad->write(value);
+    }
 
     if(address == 0xFF0F){
             interrupts.write_IF(value);
@@ -115,6 +127,11 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
             case 0xFF06: timer->writeTMA(value); return;
             case 0xFF07: timer->writeTAC(value); return;
         }
+    }
+    
+    if(address >= 0xFF10 && address <= 0xFF3F){
+        apu->write(address, value);
+        return;
     }
 
     if(address <= 0x7FFF){
@@ -194,8 +211,9 @@ void Bus::writeIO(std::uint16_t address, std::uint8_t value){
 
 void Bus::tickDevices(int cycles){
     for(int cycle = 0; cycle < cycles; ++cycle){
-        timer->tick(1);
+        timer->tick();
         ppu->tick();
+        apu->tick();
         
         const auto raised = ppu->take_interrupts();
         if(raised & cppu::kIntVBlank){

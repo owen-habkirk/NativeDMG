@@ -112,22 +112,6 @@ std::uint16_t CPU::pop16(){
 
 
 int CPU::executeInstruction(){
-    static std::uint64_t traceStep = 0;
-    const std::uint16_t tracePC = registers.pc;
-
-    if(printDebug){
-        if (traceStep % 10000 == 0) {
-            std::cerr << "step= " << std::dec << traceStep
-            << " PC= 0x" << std::hex << tracePC
-            << " LY= 0x" << static_cast<unsigned>(memory.read(0xFF44))
-            << " STAT= 0x " << static_cast<unsigned>(memory.read(0xFF41))
-            << " IE= 0x" << static_cast<unsigned>(interrupts.IE)
-            << " IF= 0x" << static_cast<unsigned>(interrupts.IF)
-            << " halted= " << std::dec << halted
-            << " haltBug= " << haltBug << '\n';
-        }
-        ++traceStep;
-    }
     
     const std::uint16_t startPC = registers.pc;
     std::uint8_t opcode = 0xFF;

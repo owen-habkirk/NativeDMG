@@ -63,6 +63,10 @@ Rom load_rom(const char* filepath){
     }
     std::cout << std::endl;
     
+    for(int i = 0x210; i <= 0x21A; i++){
+        std::cout << i << ": " << std::hex << int(temp_rom.byte_string[i]) << '\n';
+    }
+    
     return temp_rom;
 }
 

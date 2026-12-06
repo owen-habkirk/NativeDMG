@@ -35,7 +35,7 @@ private:
 public:
     explicit Timer(Bus& bus): memory(bus) {}
     
-    void tick(int cycles);
+    void tick();
     
     void writeDIV();
     void writeTAC(std::uint8_t value);

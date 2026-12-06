@@ -209,11 +209,12 @@ private:
     std::array<std::uint8_t, 0xA0> oam_{};
 
     // LCDC register (0xFF40)
-    std::uint8_t lcdc_ = 0;
+    std::uint8_t lcdc_ = 0x91; // Change to 0 when implemented boot rom
 
     // LY and LYC registers (0xFF44, 0xFF45)
     std::uint8_t ly_ = 0;
     std::uint8_t lyc_ = 0;
+    std::uint8_t line_ = 0;
     
     // STAT register (0xFF41). Starts in mode 2 so line 0 begins with OAM scan.
     std::uint8_t stat_ = static_cast<std::uint8_t>(Mode::OamScan);
@@ -223,11 +224,11 @@ private:
     std::uint8_t scx_ = 0;
 
     // BG palette register (0xFF47)
-    std::uint8_t bgp_ = 0;
+    std::uint8_t bgp_ = 0xFC; // Change to 0 when implemented boot rom
 
     // OBJ palette registers (0xFF48, 0xFF49)
-    std::uint8_t obp0_ = 0;
-    std::uint8_t obp1_ = 0;
+    std::uint8_t obp0_ = 0xFF; // Change to 0 when implemented boot rom
+    std::uint8_t obp1_ = 0xFF; // Change to 0 when implemented boot rom
 
     // Window position registers (0xFF4A, 0xFF4B)
     std::uint8_t wx_ = 0;

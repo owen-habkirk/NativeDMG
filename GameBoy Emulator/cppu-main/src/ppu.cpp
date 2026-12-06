@@ -20,6 +20,11 @@ void PPU::tick() {
 
     // 2. Advance the clock and handle any mode change it causes.
     ++dots_;
+    
+    if(line_ == 153 && dots_ == 4){
+        ly_ = 0;
+        update_stat_line();
+    }
 
     if (dots_ == kDotsPerLine) {
         end_line();
@@ -32,7 +37,8 @@ void PPU::tick() {
 
 void PPU::end_line() {
     dots_ = 0;
-    ly_ = static_cast<std::uint8_t>((ly_ + 1) % kLinesPerFrame);
+    line_ = static_cast<std::uint8_t>((line_ + 1) % kLinesPerFrame);
+    ly_ = line_;
 
     // The window's line counter only advances on lines where it was drawn.
     if (in_wnd_) ++wnd_line_;
@@ -40,11 +46,17 @@ void PPU::end_line() {
     if (ly_ < kScreenHeight) {
         set_mode(Mode::OamScan);         // next visible line (incl. wrap to 0)
         frame_ready_ = false;
-    } else if (ly_ == kScreenHeight) {
+    }/* else if (ly_ == kScreenHeight) {
         set_mode(Mode::VBlank);          // lines 144-153
         frame_ready_ = true;
         pending_interrupts_ |= kIntVBlank;
-    }
+      }*/else{
+          set_mode(Mode::VBlank);
+          if(ly_ == kScreenHeight){
+              frame_ready_ = true;
+              pending_interrupts_ |= kIntVBlank;
+          }
+      }
 
     update_stat_line();
 }
