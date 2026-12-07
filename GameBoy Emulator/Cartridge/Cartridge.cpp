@@ -250,6 +250,227 @@ bool MBC2_Cartridge::write(std::uint16_t address, std::uint8_t value){
     return true;
 }
 
+void MBC3_Cartridge::advance_rtc(){
+    const auto now = std::chrono::steady_clock::now();
+    if(!capabilities.has_rtc){
+        last_rtc_update = now;
+        return;
+    }
+
+    if(rtc_registers[4] & 0x40){
+        last_rtc_update = now;
+        return;
+    }
+
+    const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+        now - last_rtc_update).count();
+    if(elapsed <= 0){
+        return;
+    }
+    last_rtc_update += std::chrono::seconds(elapsed);
+
+    const std::uint64_t total_seconds =
+        rtc_registers[0] +
+        static_cast<std::uint64_t>(rtc_registers[1]) * 60 +
+        static_cast<std::uint64_t>(rtc_registers[2]) * 3600 +
+        static_cast<std::uint64_t>(rtc_registers[3] | ((rtc_registers[4] & 1) << 8)) * 86400 +
+        static_cast<std::uint64_t>(elapsed);
+
+    std::uint64_t days = total_seconds / 86400;
+    const std::uint64_t day_seconds = total_seconds % 86400;
+    if(days >= 512){
+        rtc_registers[4] |= 0x80;
+        days %= 512;
+    }
+    rtc_registers[0] = static_cast<std::uint8_t>(day_seconds % 60);
+    rtc_registers[1] = static_cast<std::uint8_t>((day_seconds / 60) % 60);
+    rtc_registers[2] = static_cast<std::uint8_t>(day_seconds / 3600);
+    rtc_registers[3] = static_cast<std::uint8_t>(days & 0xFF);
+    rtc_registers[4] = static_cast<std::uint8_t>(
+        (rtc_registers[4] & 0xC0) | ((days >> 8) & 1));
+}
+
+std::uint8_t MBC3_Cartridge::read_rtc_register(std::uint8_t selector){
+    if(!capabilities.has_rtc || selector < 0x08 || selector > 0x0C){
+        return 0xFF;
+    }
+    advance_rtc();
+    const auto index = static_cast<std::size_t>(selector - 0x08);
+    return rtc_latched ? latched_rtc_registers[index] : rtc_registers[index];
+}
+
+void MBC3_Cartridge::write_rtc_register(std::uint8_t selector, std::uint8_t value){
+    if(!capabilities.has_rtc || selector < 0x08 || selector > 0x0C){
+        return;
+    }
+    advance_rtc();
+    const auto index = static_cast<std::size_t>(selector - 0x08);
+    switch(selector){
+        case 0x08:
+            rtc_registers[index] = (value & 0x3F) % 60;
+            break;
+        case 0x09:
+            rtc_registers[index] = (value & 0x3F) % 60;
+            break;
+        case 0x0A:
+            rtc_registers[index] = (value & 0x1F) % 24;
+            break;
+        case 0x0B:
+            rtc_registers[index] = value;
+            break;
+        case 0x0C:
+            rtc_registers[index] = value & 0xC1;
+            break;
+    }
+    last_rtc_update = std::chrono::steady_clock::now();
+}
+
+std::uint8_t MBC3_Cartridge::read(std::uint16_t address){
+    switch(find_bank(address)){
+        case MemoryRegions::ROM_BANK_0:
+            return read_rom(address);
+        case MemoryRegions::ROM_BANK_N: {
+            if(total_rom_banks == 0){
+                return 0xFF;
+            }
+            const auto bank = static_cast<std::size_t>(rom_bank) % total_rom_banks;
+            return read_rom(bank * 0x4000 + (address - 0x4000));
+        }
+        case MemoryRegions::EXTERNAL_RAM:
+            if(!ram_rtc_enabled){
+                return 0xFF;
+            }
+            if(ram_rtc_bank <= 0x03){
+                if(external_ram.empty()){
+                    return 0xFF;
+                }
+                const auto offset = static_cast<std::size_t>(address - 0xA000);
+                const auto index =
+                    (static_cast<std::size_t>(ram_rtc_bank) * 0x2000 + offset) %
+                    external_ram.size();
+                return external_ram[index];
+            }
+            return read_rtc_register(ram_rtc_bank);
+        default:
+            return 0xFF;
+    }
+}
+
+bool MBC3_Cartridge::write(std::uint16_t address, std::uint8_t value){
+    if(address <= 0x1FFF){
+        ram_rtc_enabled = (value & 0x0F) == 0x0A;
+    }else if(address <= 0x3FFF){
+        rom_bank = value & 0x7F;
+        if(rom_bank == 0){
+            rom_bank = 1;
+        }
+    }else if(address <= 0x5FFF){
+        ram_rtc_bank = value;
+    }else if(address <= 0x7FFF){
+        if(value == 0){
+            latch_armed = true;
+        }else if(value == 1 && latch_armed){
+            advance_rtc();
+            latched_rtc_registers = rtc_registers;
+            rtc_latched = true;
+            latch_armed = false;
+        }else{
+            latch_armed = false;
+        }
+    }else if(address >= 0xA000 && address <= 0xBFFF && ram_rtc_enabled){
+        if(ram_rtc_bank <= 0x03){
+            if(!external_ram.empty()){
+                const auto offset = static_cast<std::size_t>(address - 0xA000);
+                const auto index =
+                    (static_cast<std::size_t>(ram_rtc_bank) * 0x2000 + offset) %
+                    external_ram.size();
+                external_ram[index] = value;
+            }
+        }else{
+            write_rtc_register(ram_rtc_bank, value);
+        }
+    }
+    return true;
+}
+
+MemoryRegions MBC3_Cartridge::find_bank(std::uint16_t address){
+    if(address <= 0x3FFF){
+        return MemoryRegions::ROM_BANK_0;
+    }
+    if(address <= 0x7FFF){
+        return MemoryRegions::ROM_BANK_N;
+    }
+    if(address >= 0xA000 && address <= 0xBFFF){
+        return MemoryRegions::EXTERNAL_RAM;
+    }
+    return MemoryRegions::UNKNOWN;
+}
+
+std::uint8_t MBC5_Cartridge::read(std::uint16_t address){
+    switch(find_bank(address)){
+        case MemoryRegions::ROM_BANK_0:
+            return read_rom(address);
+        case MemoryRegions::ROM_BANK_N: {
+            if(total_rom_banks == 0){
+                return 0xFF;
+            }
+            const auto bank = static_cast<std::size_t>(rom_bank) % total_rom_banks;
+            return read_rom(bank * 0x4000 + (address - 0x4000));
+        }
+        case MemoryRegions::EXTERNAL_RAM: {
+            if(!ram_enabled || external_ram.empty()){
+                return 0xFF;
+            }
+            const auto offset = static_cast<std::size_t>(address - 0xA000);
+            const auto index =
+                (static_cast<std::size_t>(ram_bank) * 0x2000 + offset) %
+                external_ram.size();
+            return external_ram[index];
+        }
+        default:
+            return 0xFF;
+    }
+}
+
+bool MBC5_Cartridge::write(std::uint16_t address, std::uint8_t value){
+    if(address <= 0x1FFF){
+        ram_enabled = (value & 0x0F) == 0x0A;
+    }else if(address <= 0x2FFF){
+        rom_bank = static_cast<std::uint16_t>((rom_bank & 0x100) | value);
+    }else if(address <= 0x3FFF){
+        rom_bank = static_cast<std::uint16_t>(
+            (rom_bank & 0x0FF) | ((value & 1) << 8));
+    }else if(address <= 0x5FFF){
+        if(capabilities.has_rumble){
+            rumble_enabled = (value & 0x08) != 0;
+            ram_bank = value & 0x07;
+        }else{
+            ram_bank = value & 0x0F;
+        }
+    }else if(address >= 0xA000 && address <= 0xBFFF &&
+             ram_enabled && !external_ram.empty()){
+        const auto offset = static_cast<std::size_t>(address - 0xA000);
+        const auto index =
+            (static_cast<std::size_t>(ram_bank) * 0x2000 + offset) %
+            external_ram.size();
+        external_ram[index] = value;
+    }
+    return true;
+}
+
+MemoryRegions MBC5_Cartridge::find_bank(std::uint16_t address){
+    if(address <= 0x3FFF){
+        return MemoryRegions::ROM_BANK_0;
+    }
+    if(address <= 0x7FFF){
+        return MemoryRegions::ROM_BANK_N;
+    }
+    if(address >= 0xA000 && address <= 0xBFFF){
+        return MemoryRegions::EXTERNAL_RAM;
+    }
+    return MemoryRegions::UNKNOWN;
+}
+
 
 
 

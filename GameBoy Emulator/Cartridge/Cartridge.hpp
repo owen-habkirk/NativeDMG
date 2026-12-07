@@ -14,6 +14,7 @@
 #include <utility>
 #include <memory>
 #include <stdexcept>
+#include <chrono>
 
 constexpr std::size_t MaxCartSize = 8 * 1024 * 1024;
 constexpr std::size_t HeaderEndExclusive = 0x0150;
@@ -172,27 +173,48 @@ public:
     
     std::uint8_t read(std::uint16_t address) override;
     bool write(std::uint16_t address, std::uint8_t value) override;
-    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC2_Cartridge::find_bank' YET"); };
+    MemoryRegions find_bank(std::uint16_t address) override { throw; /*std::runtime_error("DO NOT USE 'MBC2_Cartridge::find_bank' YET");*/ };
 };
 
 class MBC3_Cartridge : public CartridgeImage{
+private:
+    bool ram_rtc_enabled = false;
+    std::uint8_t rom_bank = 1;
+    std::uint8_t ram_rtc_bank = 0;
+
+    std::array<std::uint8_t, 5> rtc_registers{};
+    std::array<std::uint8_t, 5> latched_rtc_registers{};
+    bool rtc_latched = false;
+    bool latch_armed = false;
+    std::chrono::steady_clock::time_point last_rtc_update = std::chrono::steady_clock::now();
+
+    void advance_rtc();
+    std::uint8_t read_rtc_register(std::uint8_t selector);
+    void write_rtc_register(std::uint8_t selector, std::uint8_t value);
+
 public:
     explicit MBC3_Cartridge(const CartridgeData& data): CartridgeImage(data.filepath){};
     ~MBC3_Cartridge() = default;
     
-    std::uint8_t read(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC3_Cartridge::read' YET"); };
-    bool write(std::uint16_t address, std::uint8_t value) override { throw std::runtime_error("DO NOT USE 'MBC3_Cartridge::write' YET"); };
-    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC3_Cartridge::find_bank' YET"); };
+    std::uint8_t read(std::uint16_t address) override;
+    bool write(std::uint16_t address, std::uint8_t value) override;
+    MemoryRegions find_bank(std::uint16_t address) override;
 };
 
 class MBC5_Cartridge : public CartridgeImage{
+private:
+    bool ram_enabled = false;
+    bool rumble_enabled = false;
+    std::uint16_t rom_bank = 1;
+    std::uint8_t ram_bank = 0;
+
 public:
     explicit MBC5_Cartridge(const CartridgeData& data): CartridgeImage(data.filepath){};
     ~MBC5_Cartridge() = default;
     
-    std::uint8_t read(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC5_Cartridge::read' YET"); };
-    bool write(std::uint16_t address, std::uint8_t value) override { throw std::runtime_error("DO NOT USE 'MBC5_Cartridge::write' YET"); };
-    MemoryRegions find_bank(std::uint16_t address) override { throw std::runtime_error("DO NOT USE 'MBC5_Cartridge::find_bank' YET"); };
+    std::uint8_t read(std::uint16_t address) override;
+    bool write(std::uint16_t address, std::uint8_t value) override;
+    MemoryRegions find_bank(std::uint16_t address) override;
 };
 
 //This is what ill use in other files to make a cartridge object

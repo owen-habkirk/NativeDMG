@@ -13,9 +13,9 @@
 
 #include "../Timing/timer.hpp"
 
-std::vector<std::uint8_t> loadBootRom(const char* filepath){
+std::vector<std::uint8_t> loadBootRom(){
     std::vector<std::uint8_t> boot_rom;
-    std::ifstream file(filepath, std::ios::binary);
+    std::ifstream file("Assets/dmg_boot.bin", std::ios::binary);
     
     if(!file.is_open()){
         throw std::runtime_error("COULD NOT OPEN BOOT ROM");

@@ -9,6 +9,41 @@
 #include <stdexcept>
 #include <iostream>
 #include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace {
+bool renderCenteredDebugText(
+    SDL_Renderer* renderer,
+    float centerX,
+    float y,
+    float scale,
+    const char* text){
+    float renderScaleX = 1.0f;
+    float renderScaleY = 1.0f;
+    if(!SDL_GetRenderScale(renderer, &renderScaleX, &renderScaleY)){
+        return false;
+    }
+
+    if(!SDL_SetRenderScale(
+           renderer, renderScaleX * scale, renderScaleY * scale)){
+        SDL_SetRenderScale(renderer, renderScaleX, renderScaleY);
+        return false;
+    }
+
+    const float textWidth =
+        static_cast<float>(std::strlen(text)) *
+        SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE * scale;
+    const bool textDrawn = SDL_RenderDebugText(
+        renderer,
+        (centerX - textWidth / 2.0f) / scale,
+        y / scale,
+        text);
+    const bool scaleRestored = SDL_SetRenderScale(
+        renderer, renderScaleX, renderScaleY);
+    return textDrawn && scaleRestored;
+}
+}
 
 Window::Window(const std::string& title, int width, int height)
 : width(width), height(height), title(title){
@@ -42,24 +77,11 @@ Window::Window(const std::string& title, int width, int height)
         throw std::runtime_error(SDL_GetError());
     }
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-
-    SDL_Surface* homeScreen = SDL_LoadPNG("Documents/NativeDMG home screen.png");
-    if(!homeScreen){
-        throw std::runtime_error(SDL_GetError());
-    }
-
-    homeScreenTexture = SDL_CreateTextureFromSurface(renderer, homeScreen);
-    SDL_DestroySurface(homeScreen);
-    if(!homeScreenTexture){
-        throw std::runtime_error(SDL_GetError());
-    }
-    SDL_SetTextureScaleMode(homeScreenTexture, SDL_SCALEMODE_LINEAR);
     
     windowIsOpen = true;
 }
 
 Window::~Window(){
-    SDL_DestroyTexture(homeScreenTexture);
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
@@ -155,16 +177,28 @@ void Window::drawFrame(const std::uint8_t* frame){
     }
 }
 
-void Window::drawHomeScreen(){
-    if(!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer)){
+bool Window::drawHomeScreenBackground(){
+    if(!SDL_SetRenderDrawColor(renderer, 10, 18, 38, 255) ||
+       !SDL_RenderClear(renderer)){
         std::cerr << "SDL renderer clear failed: " << SDL_GetError() << '\n';
+        return false;
+    }
+
+    return true;
+}
+
+void Window::drawHomeScreen(){
+    if(!drawHomeScreenBackground()){
         return;
     }
 
-    float imageWidth = 0.0f;
-    float imageHeight = 0.0f;
-    if(!SDL_GetTextureSize(homeScreenTexture, &imageWidth, &imageHeight)){
-        std::cerr << "SDL_GetTextureSize failed: " << SDL_GetError() << '\n';
+    if(!SDL_RenderPresent(renderer)){
+        std::cerr << "SDL_RenderPresent failed: " << SDL_GetError() << '\n';
+    }
+}
+
+void Window::drawLibraryWheel(const gameLibrary& library, std::size_t index){
+    if(!drawHomeScreenBackground()){
         return;
     }
 
@@ -175,21 +209,195 @@ void Window::drawHomeScreen(){
         return;
     }
 
-    const float imageScale = std::min(
-        static_cast<float>(outputWidth) / imageWidth,
-        static_cast<float>(outputHeight) / imageHeight);
-    const float destinationWidth = imageWidth * imageScale;
-    const float destinationHeight = imageHeight * imageScale;
-    const SDL_FRect destination{
-        (outputWidth - destinationWidth) / 2.0f,
-        (outputHeight - destinationHeight) / 2.0f,
-        destinationWidth,
-        destinationHeight
-    };
-
-    if(!SDL_RenderTexture(renderer, homeScreenTexture, nullptr, &destination)){
-        std::cerr << "SDL_RenderTexture failed: " << SDL_GetError() << '\n';
+    if(!SDL_SetRenderClipRect(renderer, nullptr) ||
+       !SDL_SetRenderDrawColor(renderer, 150, 215, 255, 255) ||
+       !renderCenteredDebugText(
+           renderer,
+           outputWidth / 2.0f,
+           32.0f,
+           4.0f,
+           "NativeDMG") ||
+       !SDL_SetRenderDrawColor(renderer, 225, 233, 247, 255) ||
+       !renderCenteredDebugText(
+           renderer,
+           outputWidth / 2.0f,
+       96.0f,
+           2.0f,
+           "Drag and drop a ROM file, or") ||
+       !renderCenteredDebugText(
+           renderer,
+           outputWidth / 2.0f,
+       120.0f,
+           2.0f,
+           "choose a game from the library below")){
+        std::cerr << "SDL home screen text draw failed: " << SDL_GetError() << '\n';
         return;
+    }
+
+    constexpr float headerHeight = 40.0f;
+    constexpr float horizontalMargin = 16.0f;
+    const float viewportHeight = std::min(
+        library.panelHeight,
+        static_cast<float>(outputHeight) - headerHeight - 2.0f * horizontalMargin);
+    
+
+    const float panelX = 0;//static_cast<float>(outputWidth) - panelWidth - horizontalMargin;
+    int w, h; SDL_GetWindowSize(window, &w, &h);
+    const float panelY = h - library.panelHeight;
+    const float panelWidth = w;
+        //(static_cast<float>(outputHeight) - viewportHeight - headerHeight) / 2.0f;
+    const float listY = panelY + headerHeight;
+    const SDL_FRect panel{
+        panelX,
+        panelY,
+        panelWidth,
+        viewportHeight + headerHeight
+    };
+    
+    if(panelWidth <= 0.0f || viewportHeight <= 0.0f || library.rowHeight <= 0.0f){
+        return;
+    }
+
+    if(!SDL_SetRenderDrawColor(renderer, 8, 15, 40, 255) ||
+       !SDL_RenderFillRect(renderer, &panel)){
+        std::cerr << "SDL library panel draw failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    const SDL_FRect header{panelX, panelY, panelWidth, headerHeight};
+    if(!SDL_SetRenderDrawColor(renderer, 34, 65, 120, 255) ||
+       !SDL_RenderFillRect(renderer, &header) ||
+       !SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255) ||
+       !SDL_RenderDebugText(
+           renderer,
+           panelX + 12.0f,
+           panelY + (headerHeight - SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE) / 2.0f,
+           "GAME LIBRARY")){
+        std::cerr << "SDL library header draw failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    const SDL_Rect clip{
+        static_cast<int>(panelX + 8.0f),
+        static_cast<int>(listY),
+        static_cast<int>(panelWidth - 16.0f),
+        static_cast<int>(std::min(
+            viewportHeight,
+            library.rowHeight * static_cast<float>(gameLibrary::kVisibleRows)))
+    };
+    if(!SDL_SetRenderClipRect(renderer, &clip)){
+        std::cerr << "SDL_SetRenderClipRect failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    const std::size_t first = std::min(index, library.size());
+    const auto visibleCount = gameLibrary::kVisibleRows;
+    const std::size_t end = std::min(library.size(), first + visibleCount);
+
+    for(std::size_t i = first; i < end; ++i){
+        const float y = listY + static_cast<float>(i) * library.rowHeight
+                      - library.scrollOffset;
+        const SDL_FRect row{
+            panelX + 8.0f,
+            y,
+            panelWidth - 28.0f,
+            library.rowHeight
+        };
+
+        if(!SDL_SetRenderDrawColor(
+               renderer,
+               (i % 2 == 0) ? 18 : 13,
+               (i % 2 == 0) ? 31 : 25,
+               (i % 2 == 0) ? 65 : 54,
+               255) ||
+           !SDL_RenderFillRect(renderer, &row)){
+            SDL_SetRenderClipRect(renderer, nullptr);
+            std::cerr << "SDL library row draw failed: " << SDL_GetError() << '\n';
+            return;
+        }
+
+        const Game game = library.getGameData(i);
+        constexpr float titleScale = 2.0f;
+        const float titleWidth =
+            static_cast<float>(game.name.size()) *
+            SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE * titleScale;
+        const float titleX = row.x + (row.w - titleWidth) / 2.0f;
+        const float titleY = row.y +
+            (row.h - SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE * titleScale) / 2.0f;
+        float renderScaleX = 1.0f;
+        float renderScaleY = 1.0f;
+        if(!SDL_GetRenderScale(renderer, &renderScaleX, &renderScaleY) ||
+           !SDL_SetRenderDrawColor(renderer, 235, 240, 255, 255)){
+            SDL_SetRenderClipRect(renderer, nullptr);
+            std::cerr << "SDL library title draw failed: " << SDL_GetError() << '\n';
+            return;
+        }
+
+        if(!SDL_SetRenderScale(
+               renderer,
+               renderScaleX * titleScale,
+               renderScaleY * titleScale)){
+            SDL_SetRenderScale(renderer, renderScaleX, renderScaleY);
+            SDL_SetRenderClipRect(renderer, nullptr);
+            std::cerr << "SDL library title draw failed: " << SDL_GetError() << '\n';
+            return;
+        }
+
+        const SDL_Rect scaledClip{
+            static_cast<int>(static_cast<float>(clip.x) / titleScale),
+            static_cast<int>(static_cast<float>(clip.y) / titleScale),
+            static_cast<int>(static_cast<float>(clip.w) / titleScale),
+            static_cast<int>(static_cast<float>(clip.h) / titleScale)
+        };
+        if(!SDL_SetRenderClipRect(renderer, &scaledClip)){
+            SDL_SetRenderScale(renderer, renderScaleX, renderScaleY);
+            SDL_SetRenderClipRect(renderer, &clip);
+            std::cerr << "SDL library title clip failed: " << SDL_GetError() << '\n';
+            return;
+        }
+
+        const bool titleDrawn = SDL_RenderDebugText(
+            renderer,
+            titleX / titleScale,
+            titleY / titleScale,
+            game.name.c_str());
+        const bool scaleRestored = SDL_SetRenderScale(
+            renderer, renderScaleX, renderScaleY);
+        const bool clipRestored = SDL_SetRenderClipRect(renderer, &clip);
+        if(!titleDrawn || !scaleRestored || !clipRestored){
+            SDL_SetRenderClipRect(renderer, nullptr);
+            std::cerr << "SDL library title draw failed: " << SDL_GetError() << '\n';
+            return;
+        }
+    }
+
+    if(!SDL_SetRenderClipRect(renderer, nullptr)){
+        std::cerr << "SDL_SetRenderClipRect failed: " << SDL_GetError() << '\n';
+        return;
+    }
+
+    const float listViewportHeight = std::min(
+        viewportHeight,
+        library.rowHeight * static_cast<float>(gameLibrary::kVisibleRows));
+    const float contentHeight = static_cast<float>(library.size()) * library.rowHeight;
+    if(contentHeight > listViewportHeight){
+        const float trackHeight = listViewportHeight - 8.0f;
+        const float thumbHeight = std::max(
+            20.0f,
+            trackHeight * listViewportHeight / contentHeight);
+        const float maxScroll = contentHeight - listViewportHeight;
+        const float scrollRatio = std::clamp(library.scrollOffset / maxScroll, 0.0f, 1.0f);
+        const SDL_FRect thumb{
+            panelX + panelWidth - 8.0f,
+            listY + 4.0f + scrollRatio * (trackHeight - thumbHeight),
+            4.0f,
+            thumbHeight
+        };
+        if(!SDL_SetRenderDrawColor(renderer, 125, 165, 230, 255) ||
+           !SDL_RenderFillRect(renderer, &thumb)){
+            std::cerr << "SDL library scrollbar draw failed: " << SDL_GetError() << '\n';
+            return;
+        }
     }
 
     if(!SDL_RenderPresent(renderer)){

@@ -41,31 +41,8 @@ Rom load_rom(const char* filepath){
     
     if(temp_rom.byte_string.size() > MaxCartSize){
         throw std::runtime_error("UNSUPPORTED ROM SIZE");
-    }
+    }   
     
-    PRINT("SUCESSFUL ROM LOAD");
-    
-    std::cout << "ROM SIZE: "
-              << temp_rom.byte_string.size()
-              << "\n";
-
-    std::cout << std::hex;
-
-    for(int i = 0; i < 16; i++){
-        std::cout << (int)temp_rom.byte_string[i] << " ";
-    }
-
-    std::cout << std::dec << "\n";
-    
-    for(int i = 0x100; i < 0x150; i++) {
-        std::cout << std::hex
-                  << (int)temp_rom.byte_string[i] << " ";
-    }
-    std::cout << std::endl;
-    
-    for(int i = 0x210; i <= 0x21A; i++){
-        std::cout << i << ": " << std::hex << int(temp_rom.byte_string[i]) << '\n';
-    }
     
     return temp_rom;
 }

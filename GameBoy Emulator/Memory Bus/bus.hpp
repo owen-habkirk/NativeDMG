@@ -13,7 +13,7 @@
 #include "../Joypad/joypad.hpp"
 #include "../APU/apu.h"
 
-std::vector<std::uint8_t> loadBootRom(const char* filepath);
+std::vector<std::uint8_t> loadBootRom();
 
 class Timer;
 
@@ -57,7 +57,7 @@ public:
     interruptController interrupts;
     
     Bus(std::unique_ptr<CartridgeImage> cart) : cartridge(std::move(cart)) {
-        bootRom = loadBootRom("Documents/dmg_boot.bin");
+        bootRom = loadBootRom();
     }
     
     void setObjects(Timer* timerInstance, cppu::PPU* ppuInstance, joypad* joypadInstance, gb::Apu* apuInstance){

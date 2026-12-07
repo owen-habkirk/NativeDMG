@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <cstddef>
+#include "Cartridge.hpp"
 
 
 #ifdef DEBUG

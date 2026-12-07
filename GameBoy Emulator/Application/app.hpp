@@ -9,7 +9,10 @@
 
 #include "emulator.hpp"
 
+#include "../Game Library/gameLoading.hpp"
+
 #include <SDL3/SDL.h>
+#include <optional>
 #include <string>
 
 //auto width = cppu::kScreenWidth * 4;
@@ -22,7 +25,8 @@ private:
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     SDL_Texture* texture = nullptr;
-    SDL_Texture* homeScreenTexture = nullptr;
+
+    bool drawHomeScreenBackground();
     
     SDL_Gamepad* gamepad = nullptr;
     
@@ -53,16 +57,19 @@ public:
     
     void drawFrame(const std::uint8_t* frame);
     void drawHomeScreen();
+    void drawLibraryWheel(const gameLibrary& library, std::size_t index);
     
 };
 
 class application{
 private:
     Window window;
+    gameLibrary library;
     
     emulator* nativeDMG = nullptr;
 
     void handleInput(SDL_Event button);
+    std::optional<std::size_t> getGameIndexAtMousePosition(float x, float y) const;
     
     bool emulating = false;
     

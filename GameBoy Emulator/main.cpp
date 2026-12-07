@@ -14,6 +14,7 @@
 */
 
 #include "Application/app.hpp"
+#include "Game Library/gameLoading.hpp"
 //#include "Timing-Functions-main/timingFunctions.hpp"
 
 
