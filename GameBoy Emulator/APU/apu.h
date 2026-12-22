@@ -7,12 +7,8 @@
 namespace gb {
 
 // DMG APU: two pulse channels (CH1 with frequency sweep), the 4-bit wave
-// channel, and LFSR noise, clocked per T-cycle with the 512Hz frame
-// sequencer, mixed per NR50/NR51 into interleaved stereo int16 at
-// kSampleRate. Simplifications (documented in the README): the frame
-// sequencer runs from its own 8192-cycle counter rather than DIV bit 4, and
-// the obscure length/sweep power-cycle edge cases are not modeled — games
-// sound right; blargg's dmg_sound suite is not a claimed target.
+// channel, and LFSR noise, clocked per T-cycle and sequenced by DIV-APU.
+// Output is mixed per NR50/NR51 into interleaved stereo int16 at kSampleRate.
 class Apu {
  public:
   static constexpr int kSampleRate = 48000;
@@ -38,6 +34,8 @@ class Apu {
     std::uint16_t freq = 0;
     bool length_enable = false;
     bool enabled = false;
+    bool duty_started = false;
+    bool first_duty_step = true;
     int timer = 0;
     int duty_pos = 0;
     int volume = 0;
@@ -48,6 +46,11 @@ class Apu {
 
   
   void clock_length();
+  void set_length_enable(
+      bool& length_enable,
+      bool enable,
+      int& length,
+      bool& channel_enabled);
   void clock_envelopes();
   void clock_sweep();
   int sweep_calc();  // next CH1 frequency; disables CH1 on overflow
@@ -58,9 +61,9 @@ class Apu {
   void power_off();
   void emit_sample();
 
-  bool power_ = true;
-  std::uint8_t nr50_ = 0x77;
-  std::uint8_t nr51_ = 0xF3;
+  bool power_ = false;
+  std::uint8_t nr50_ = 0;
+  std::uint8_t nr51_ = 0;
 
   Pulse p1_, p2_;
 
@@ -69,6 +72,7 @@ class Apu {
   std::uint16_t sweep_shadow_ = 0;
   int sweep_timer_ = 0;
   bool sweep_enabled_ = false;
+  bool sweep_negate_used_ = false;
 
   // CH3 wave
   bool wave_dac_ = false;
@@ -76,6 +80,7 @@ class Apu {
   std::uint16_t wave_freq_ = 0;
   bool wave_length_enable_ = false;
   bool wave_enabled_ = false;
+  bool wave_ram_access_window_ = false;
   int wave_timer_ = 0;
   int wave_pos_ = 0;
   int wave_length_ = 0;
@@ -93,7 +98,6 @@ class Apu {
   int noise_length_ = 0;
   std::uint16_t lfsr_ = 0x7FFF;
 
-  int fs_counter_ = 0;
   int fs_step_ = 0;
   int sample_acc_ = 0;
 

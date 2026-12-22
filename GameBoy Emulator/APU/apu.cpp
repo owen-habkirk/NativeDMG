@@ -23,42 +23,43 @@ int noise_period(std::uint8_t nr43) {
 
 }  // namespace
 
-Apu::Apu() {
-  // Post-boot register values; channels start idle (games retrigger anyway).
-  regs_[0x00] = 0x80;
-  regs_[0x01] = 0xBF;
-  regs_[0x02] = 0xF3;
-  regs_[0x06] = 0x3F;
-  regs_[0x0A] = 0x7F;
-  regs_[0x0B] = 0xFF;
-  regs_[0x0C] = 0x9F;
-  regs_[0x10] = 0xFF;
-  regs_[0x14] = 0x77;
-  regs_[0x15] = 0xF3;
-  p1_.nr1 = 0xBF;
-  p1_.nr2 = 0xF3;
-  nr50_ = 0x77;
-  nr51_ = 0xF3;
-}
+Apu::Apu() = default;
 
 void Apu::power_off() {
+  const int p1_length = p1_.length;
+  const int p2_length = p2_.length;
+  const int wave_length = wave_length_;
+  const int noise_length = noise_length_;
   p1_ = Pulse{};
   p2_ = Pulse{};
+  p1_.length = p1_length;
+  p2_.length = p2_length;
   nr10_ = 0;
+  sweep_shadow_ = 0;
+  sweep_timer_ = 0;
   sweep_enabled_ = false;
+  sweep_negate_used_ = false;
   wave_dac_ = false;
   nr32_ = 0;
   wave_freq_ = 0;
+  wave_timer_ = 0;
   wave_length_enable_ = false;
   wave_enabled_ = false;
+  wave_ram_access_window_ = false;
+  wave_length_ = wave_length;
+  wave_pos_ = 0;
+  wave_sample_ = 0;
   nr42_ = 0;
   nr43_ = 0;
   noise_length_enable_ = false;
   noise_enabled_ = false;
+  noise_length_ = noise_length;
+  noise_volume_ = 0;
+  noise_env_timer_ = 0;
+  noise_timer_ = 0;
+  lfsr_ = 0x7FFF;
   nr50_ = 0;
   nr51_ = 0;
-  fs_step_ = 0;
-  fs_counter_ = 0;
   regs_.fill(0);
 }
 
@@ -70,6 +71,18 @@ void Apu::clock_length() {
   clock_one(p2_.length_enable, p2_.length, p2_.enabled);
   clock_one(wave_length_enable_, wave_length_, wave_enabled_);
   clock_one(noise_length_enable_, noise_length_, noise_enabled_);
+}
+
+void Apu::set_length_enable(
+    bool& length_enable,
+    bool enable,
+    int& length,
+    bool& channel_enabled) {
+  const bool next_step_clocks_length = (fs_step_ & 1) == 0;
+  if (!length_enable && enable && !next_step_clocks_length && length > 0) {
+    if (--length == 0) channel_enabled = false;
+  }
+  length_enable = enable;
 }
 
 void Apu::clock_envelope_one(Pulse& p) {
@@ -96,7 +109,13 @@ void Apu::clock_envelopes() {
 int Apu::sweep_calc() {
   const int shift = nr10_ & 7;
   int delta = sweep_shadow_ >> shift;
-  int next = (nr10_ & 8) ? sweep_shadow_ - delta : sweep_shadow_ + delta;
+  int next;
+  if (nr10_ & 8) {
+    sweep_negate_used_ = true;
+    next = sweep_shadow_ - delta;
+  } else {
+    next = sweep_shadow_ + delta;
+  }
   if (next > 2047) p1_.enabled = false;
   return next;
 }
@@ -129,12 +148,17 @@ void Apu::step_frame_sequencer() {
 
 void Apu::trigger_pulse(Pulse& p, bool with_sweep) {
   p.enabled = p.dac_on();
-  if (p.length == 0) p.length = 64;
+  p.duty_started = true;
+  if (p.length == 0) {
+    p.length = 64;
+    if (p.length_enable && (fs_step_ & 1)) --p.length;
+  }
   p.timer = (2048 - p.freq) * 4;
   p.volume = p.nr2 >> 4;
   p.env_timer = p.nr2 & 7;
   if (with_sweep) {
     sweep_shadow_ = p.freq;
+    sweep_negate_used_ = false;
     const int period = (nr10_ >> 4) & 7;
     sweep_timer_ = period == 0 ? 8 : period;
     sweep_enabled_ = period != 0 || (nr10_ & 7) != 0;
@@ -144,14 +168,20 @@ void Apu::trigger_pulse(Pulse& p, bool with_sweep) {
 
 void Apu::trigger_wave() {
   wave_enabled_ = wave_dac_;
-  if (wave_length_ == 0) wave_length_ = 256;
+  if (wave_length_ == 0) {
+    wave_length_ = 256;
+    if (wave_length_enable_ && (fs_step_ & 1)) --wave_length_;
+  }
   wave_timer_ = (2048 - wave_freq_) * 2;
   wave_pos_ = 0;
 }
 
 void Apu::trigger_noise() {
   noise_enabled_ = (nr42_ & 0xF8) != 0;
-  if (noise_length_ == 0) noise_length_ = 64;
+  if (noise_length_ == 0) {
+    noise_length_ = 64;
+    if (noise_length_enable_ && (fs_step_ & 1)) --noise_length_;
+  }
   noise_timer_ = noise_period(nr43_);
   noise_volume_ = nr42_ >> 4;
   noise_env_timer_ = nr42_ & 7;
@@ -160,20 +190,28 @@ void Apu::trigger_noise() {
 
 void Apu::emit_sample() {
   int out[4] = {0, 0, 0, 0};
-  if (p1_.enabled && p1_.dac_on()) {
-    const int bit = (kDutyTable[p1_.nr1 >> 6] >> p1_.duty_pos) & 1;
-    out[0] = (bit ? p1_.volume : 0) * 2 - 15;
+  if (p1_.dac_on()) {
+    const int bit = p1_.enabled && !p1_.first_duty_step
+        ? (kDutyTable[p1_.nr1 >> 6] >> p1_.duty_pos) & 1
+        : 0;
+    out[0] = 15 - (bit ? p1_.volume : 0) * 2;
   }
-  if (p2_.enabled && p2_.dac_on()) {
-    const int bit = (kDutyTable[p2_.nr1 >> 6] >> p2_.duty_pos) & 1;
-    out[1] = (bit ? p2_.volume : 0) * 2 - 15;
+  if (p2_.dac_on()) {
+    const int bit = p2_.enabled && !p2_.first_duty_step
+        ? (kDutyTable[p2_.nr1 >> 6] >> p2_.duty_pos) & 1
+        : 0;
+    out[1] = 15 - (bit ? p2_.volume : 0) * 2;
   }
-  if (wave_enabled_ && wave_dac_) {
+  if (wave_dac_) {
     static constexpr int kShift[4] = {4, 0, 1, 2};
-    out[2] = (wave_sample_ >> kShift[(nr32_ >> 5) & 3]) * 2 - 15;
+    const int sample = wave_enabled_
+        ? wave_sample_ >> kShift[(nr32_ >> 5) & 3]
+        : 0;
+    out[2] = 15 - sample * 2;
   }
-  if (noise_enabled_ && (nr42_ & 0xF8) != 0) {
-    out[3] = ((~lfsr_ & 1) ? noise_volume_ : 0) * 2 - 15;
+  if ((nr42_ & 0xF8) != 0) {
+    const int bit = noise_enabled_ ? (~lfsr_ & 1) : 0;
+    out[3] = 15 - (bit ? noise_volume_ : 0) * 2;
   }
 
   int left = 0, right = 0;
@@ -205,26 +243,26 @@ void Apu::emit_sample() {
 
 void Apu::tick(int tcycles) {
   for (int i = 0; i < tcycles; ++i) {
+    wave_ram_access_window_ = false;
     if (power_) {
-      if (++fs_counter_ >= 8192) {
-        fs_counter_ = 0;
-        step_frame_sequencer();
-      }
-      if (--p1_.timer <= 0) {
+      if (p1_.duty_started && --p1_.timer <= 0) {
         p1_.timer += (2048 - p1_.freq) * 4;
+        p1_.first_duty_step = false;
         p1_.duty_pos = (p1_.duty_pos + 1) & 7;
       }
-      if (--p2_.timer <= 0) {
+      if (p2_.duty_started && --p2_.timer <= 0) {
         p2_.timer += (2048 - p2_.freq) * 4;
+        p2_.first_duty_step = false;
         p2_.duty_pos = (p2_.duty_pos + 1) & 7;
       }
-      if (--wave_timer_ <= 0) {
+      if (wave_enabled_ && --wave_timer_ <= 0) {
         wave_timer_ += (2048 - wave_freq_) * 2;
         wave_pos_ = (wave_pos_ + 1) & 31;
         const std::uint8_t byte = wave_ram_[wave_pos_ >> 1];
         wave_sample_ = (wave_pos_ & 1) ? (byte & 0x0F) : (byte >> 4);
+        wave_ram_access_window_ = true;
       }
-      if (--noise_timer_ <= 0) {
+      if (noise_enabled_ && (nr43_ >> 4) < 14 && --noise_timer_ <= 0) {
         noise_timer_ += noise_period(nr43_);
         const std::uint16_t bit = (lfsr_ ^ (lfsr_ >> 1)) & 1;
         lfsr_ = static_cast<std::uint16_t>((lfsr_ >> 1) | (bit << 14));
@@ -247,7 +285,10 @@ std::vector<std::int16_t> Apu::take_samples() {
 }
 
 std::uint8_t Apu::read(std::uint16_t addr) const {
-  if (addr >= 0xFF30 && addr <= 0xFF3F) return wave_ram_[addr - 0xFF30];
+  if (addr >= 0xFF30 && addr <= 0xFF3F) {
+    if (wave_enabled_ && !wave_ram_access_window_) return 0xFF;
+    return wave_ram_[addr - 0xFF30];
+  }
   if (addr == 0xFF26) {
     std::uint8_t v = 0x70;
     if (power_) v |= 0x80;
@@ -264,12 +305,14 @@ std::uint8_t Apu::read(std::uint16_t addr) const {
 
 void Apu::write(std::uint16_t addr, std::uint8_t value) {
   if (addr >= 0xFF30 && addr <= 0xFF3F) {
+    if (wave_enabled_ && !wave_ram_access_window_) return;
     wave_ram_[addr - 0xFF30] = value;
     return;
   }
   if (addr == 0xFF26) {
     const bool on = value & 0x80;
     if (power_ && !on) power_off();
+    if (!power_ && on) wave_sample_ = 0;
     power_ = on;
     return;
   }
@@ -278,6 +321,9 @@ void Apu::write(std::uint16_t addr, std::uint8_t value) {
 
   switch (addr) {
     case 0xFF10:
+      if ((nr10_ & 8) && !(value & 8) && sweep_negate_used_) {
+        p1_.enabled = false;
+      }
       nr10_ = value;
       break;
     case 0xFF11:
@@ -293,7 +339,8 @@ void Apu::write(std::uint16_t addr, std::uint8_t value) {
       break;
     case 0xFF14:
       p1_.freq = static_cast<std::uint16_t>((p1_.freq & 0xFF) | ((value & 7) << 8));
-      p1_.length_enable = value & 0x40;
+      set_length_enable(
+          p1_.length_enable, value & 0x40, p1_.length, p1_.enabled);
       if (value & 0x80) trigger_pulse(p1_, true);
       break;
     case 0xFF16:
@@ -309,7 +356,8 @@ void Apu::write(std::uint16_t addr, std::uint8_t value) {
       break;
     case 0xFF19:
       p2_.freq = static_cast<std::uint16_t>((p2_.freq & 0xFF) | ((value & 7) << 8));
-      p2_.length_enable = value & 0x40;
+      set_length_enable(
+          p2_.length_enable, value & 0x40, p2_.length, p2_.enabled);
       if (value & 0x80) trigger_pulse(p2_, false);
       break;
     case 0xFF1A:
@@ -327,7 +375,8 @@ void Apu::write(std::uint16_t addr, std::uint8_t value) {
       break;
     case 0xFF1E:
       wave_freq_ = static_cast<std::uint16_t>((wave_freq_ & 0xFF) | ((value & 7) << 8));
-      wave_length_enable_ = value & 0x40;
+      set_length_enable(
+          wave_length_enable_, value & 0x40, wave_length_, wave_enabled_);
       if (value & 0x80) trigger_wave();
       break;
     case 0xFF20:
@@ -341,7 +390,8 @@ void Apu::write(std::uint16_t addr, std::uint8_t value) {
       nr43_ = value;
       break;
     case 0xFF23:
-      noise_length_enable_ = value & 0x40;
+      set_length_enable(
+          noise_length_enable_, value & 0x40, noise_length_, noise_enabled_);
       if (value & 0x80) trigger_noise();
       break;
     case 0xFF24:

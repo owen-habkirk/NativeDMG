@@ -40,34 +40,42 @@ bool Timer::isOverflowPending() const {
     return overflowDelay >= 0;
 }
 
-void Timer::tick(){
+bool Timer::tick(){
     if(isOverflowPending()){
         overflowDelay--;
         
         if(overflowDelay == 0){
             TIMA = TMA;
             memory.requestInterrupt(2);
-            overflowDelay = -1;
+            overflowDelay = NO_OVERFLOW;
         }
     }
     
     const bool oldTimerSignal = timerSignal();
+    const bool oldApuSignal = (divider & 0x1000) != 0;
+    
     ++divider;
 
     if(oldTimerSignal && !timerSignal()){
         incrementTIMA();
     }
+    
+    const bool newApuSignal = (divider & 0x1000) != 0;
+    return oldApuSignal && !newApuSignal;
 
 }
 
-void Timer::writeDIV(){
+bool Timer::writeDIV(){
     const bool oldTimerSignal = timerSignal();
-
+    const bool apuEdge = (divider & 0x1000) != 0;
+    
     divider = 0;
 
     if(oldTimerSignal && !timerSignal()){
         incrementTIMA();
     }
+    
+    return apuEdge;
 
 }
 

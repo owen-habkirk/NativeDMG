@@ -15,6 +15,7 @@
 #include <memory>
 #include <stdexcept>
 #include <chrono>
+#include <filesystem>
 
 constexpr std::size_t MaxCartSize = 8 * 1024 * 1024;
 constexpr std::size_t HeaderEndExclusive = 0x0150;
@@ -75,6 +76,8 @@ struct CartridgeData{
 
 class CartridgeImage{
 protected:
+    std::filesystem::path rom_filepath;
+    std::filesystem::path save_filepath;
     Rom game_rom;
 
     GameFileHeader header;
@@ -96,11 +99,13 @@ protected:
     
 public:
     explicit CartridgeImage(const char* filepath);
-    virtual ~CartridgeImage() = default;
+    virtual ~CartridgeImage();
     
     virtual std::uint8_t read(std::uint16_t address) = 0;
     virtual bool write(std::uint16_t address, std::uint8_t value) = 0;
     virtual MemoryRegions find_bank(std::uint16_t address) = 0;
+    virtual void saveBatterySave() const;
+    virtual void loadBatterySave();
     
     
     const Rom& get_rom() const { return game_rom; }
@@ -169,11 +174,13 @@ private:
     std::array<std::uint8_t, 512> internal_ram{};
 public:
     explicit MBC2_Cartridge(const CartridgeData& data): CartridgeImage(data.filepath){};
-    ~MBC2_Cartridge() = default;
+    ~MBC2_Cartridge() override;
     
     std::uint8_t read(std::uint16_t address) override;
     bool write(std::uint16_t address, std::uint8_t value) override;
     MemoryRegions find_bank(std::uint16_t address) override { throw; /*std::runtime_error("DO NOT USE 'MBC2_Cartridge::find_bank' YET");*/ };
+    void saveBatterySave() const override;
+    void loadBatterySave() override;
 };
 
 class MBC3_Cartridge : public CartridgeImage{
@@ -199,6 +206,8 @@ public:
     std::uint8_t read(std::uint16_t address) override;
     bool write(std::uint16_t address, std::uint8_t value) override;
     MemoryRegions find_bank(std::uint16_t address) override;
+    void saveBatterySave() const override;
+    void loadBatterySave() override;
 };
 
 class MBC5_Cartridge : public CartridgeImage{

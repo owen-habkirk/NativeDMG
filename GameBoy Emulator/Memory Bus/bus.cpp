@@ -153,7 +153,12 @@ void Bus::write(std::uint16_t address, std::uint8_t value){
 
     if(address >= 0xFF04 && address <= 0xFF07){
         switch(address){
-            case 0xFF04: timer->writeDIV(); return;
+            case 0xFF04:{
+                if(timer->writeDIV()){
+                    apu->step_frame_sequencer();
+                };
+                return;
+            }
             case 0xFF05: timer->writeTIMA(value); return;
             case 0xFF06: timer->writeTMA(value); return;
             case 0xFF07: timer->writeTAC(value); return;
@@ -249,7 +254,9 @@ void Bus::writeIO(std::uint16_t address, std::uint8_t value){
 
 void Bus::tickDevices(int cycles){
     for(int cycle = 0; cycle < cycles; ++cycle){
-        timer->tick();
+        if(timer->tick()){
+            apu->step_frame_sequencer();
+        }
         ppu->tick();
         apu->tick(1);
         
@@ -277,5 +284,11 @@ void Bus::tickDevices(int cycles){
                 dmaActive = false;
             }
         }
+    }
+}
+
+void Bus::saveBatterySave(){
+    if(cartridge){
+        cartridge->saveBatterySave();
     }
 }

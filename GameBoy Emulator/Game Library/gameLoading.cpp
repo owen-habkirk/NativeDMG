@@ -13,22 +13,23 @@
 #include <iostream>
 #include <algorithm>
 
-namespace fs = std::filesystem;
+//namespace fs = std::filesystem;
 
 void gameLibrary::loadLibrary(){
     games.clear();
     
     std::string folder = "games";
     
-    for(const auto& entry : fs::directory_iterator(folder)){
-        if(entry.is_regular_file() && entry.path().extension() == ".gb"){
+    for(const auto& entry : std::filesystem::directory_iterator(folder)){
+        const std::string extension = entry.path().extension().string();
+        if(entry.is_regular_file() && (extension == ".gb" || extension == ".gbc")){
             Game game;
             const std::string path = entry.path().string();
-            Rom tempRom = load_rom(path.c_str());
-            GameFileHeader header = parse_header(tempRom);
-            const auto titleEnd = std::find(
-                header.game_title.begin(), header.game_title.end(), '\0');
-            std::string gameTitle(header.game_title.begin(), titleEnd);
+            std::string gameTitle = std::filesystem::path(path).stem().string();
+            std::size_t detailPos = gameTitle.find('(');
+            if(detailPos != std::string::npos){
+                gameTitle.erase(detailPos);
+            }
             
             game.name = gameTitle;
             game.filepath = path;

@@ -55,7 +55,7 @@ public:
     SDL_Renderer* getRenderer() const;
     SDL_Texture* getTexture() const;
     
-    void drawFrame(const std::uint8_t* frame);
+    void drawFrame(const std::uint8_t* frame, bool paused = false);
     void drawHomeScreen();
     void drawLibraryWheel(const gameLibrary& library, std::size_t index);
     
@@ -72,9 +72,11 @@ private:
     std::optional<std::size_t> getGameIndexAtMousePosition(float x, float y) const;
     
     bool emulating = false;
+    bool paused = false;
     
 public:
     application();
+    ~application();
     
     void update();
     

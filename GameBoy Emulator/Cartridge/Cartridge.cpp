@@ -7,9 +7,15 @@
 #include "Cartridge.hpp"
 #include "CartridgeFunctions.hpp"
 #include <iostream>
+#include <fstream>
+#include <system_error>
 
 CartridgeImage::CartridgeImage(const char* filepath)
-   :game_rom(load_rom(filepath)),
+   :rom_filepath(filepath),
+    save_filepath(
+        std::filesystem::path("saves") /
+        std::filesystem::path(filepath).filename().replace_extension(".sav")),
+    game_rom(load_rom(filepath)),
     header(parse_header(game_rom)),
     rom_size(get_header_rom_size(header.rom_size)),
     external_ram_size(get_ram_size(header.ram_size)),
@@ -35,7 +41,108 @@ CartridgeImage::CartridgeImage(const char* filepath)
     capabilities.has_rtc ? std::cout << "HAS RTC \n" : std::cout << "NO RTC \n";
     capabilities.has_rumble ? std::cout << "HAS RUMBLE \n" : std::cout << "NO RUMBLE \n";
 }
-//CartridgeImage::~CartridgeImage() = default;
+
+CartridgeImage::~CartridgeImage(){
+    saveBatterySave();
+}
+
+namespace {
+constexpr char kRtcSaveMagic[8] = {'N', 'D', 'M', 'G', 'R', 'T', 'C', '1'};
+
+void writeUint32(std::ofstream& file, std::uint32_t value){
+    const std::array<std::uint8_t, 4> bytes{
+        static_cast<std::uint8_t>(value),
+        static_cast<std::uint8_t>(value >> 8),
+        static_cast<std::uint8_t>(value >> 16),
+        static_cast<std::uint8_t>(value >> 24)
+    };
+    file.write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+}
+
+void writeUint64(std::ofstream& file, std::uint64_t value){
+    std::array<std::uint8_t, 8> bytes{};
+    for(std::size_t i = 0; i < bytes.size(); ++i){
+        bytes[i] = static_cast<std::uint8_t>(value >> (i * 8));
+    }
+    file.write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+}
+
+bool readUint32(std::ifstream& file, std::uint32_t& value){
+    std::array<std::uint8_t, 4> bytes{};
+    if(!file.read(reinterpret_cast<char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()))){
+        return false;
+    }
+    value = static_cast<std::uint32_t>(bytes[0]) |
+            (static_cast<std::uint32_t>(bytes[1]) << 8) |
+            (static_cast<std::uint32_t>(bytes[2]) << 16) |
+            (static_cast<std::uint32_t>(bytes[3]) << 24);
+    return true;
+}
+
+bool readUint64(std::ifstream& file, std::uint64_t& value){
+    std::array<std::uint8_t, 8> bytes{};
+    if(!file.read(reinterpret_cast<char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()))){
+        return false;
+    }
+    value = 0;
+    for(std::size_t i = 0; i < bytes.size(); ++i){
+        value |= static_cast<std::uint64_t>(bytes[i]) << (i * 8);
+    }
+    return true;
+}
+}
+
+void CartridgeImage::saveBatterySave() const{
+    if(!capabilities.has_battery || external_ram.empty()){
+        return;
+    }
+
+    std::error_code directoryError;
+    std::filesystem::create_directories(save_filepath.parent_path(), directoryError);
+    if(directoryError){
+        std::cerr << "Could not create save directory: "
+                  << directoryError.message() << '\n';
+        return;
+    }
+
+    std::ofstream file(save_filepath, std::ios::binary | std::ios::trunc);
+    if(!file){
+        std::cerr << "Could not open save file: "
+                  << save_filepath.string() << '\n';
+        return;
+    }
+
+    file.write(
+        reinterpret_cast<const char*>(external_ram.data()),
+        static_cast<std::streamsize>(external_ram.size()));
+    if(!file){
+        std::cerr << "Could not write save file: "
+                  << save_filepath.string() << '\n';
+    }
+}
+
+void CartridgeImage::loadBatterySave(){
+    if(!capabilities.has_battery || external_ram.empty()){
+        return;
+    }
+
+    std::ifstream file(save_filepath, std::ios::binary);
+    if(!file){
+        return;
+    }
+
+    file.read(
+        reinterpret_cast<char*>(external_ram.data()),
+        static_cast<std::streamsize>(external_ram.size()));
+    if(!file && !file.eof()){
+        std::cerr << "Could not read save file: "
+                  << save_filepath.string() << '\n';
+    }
+}
 
 
 CartridgeData::CartridgeData(const char* file)
@@ -198,6 +305,58 @@ MemoryRegions MBC1_Cartridge::find_bank(std::uint16_t address){
     }
     
     return MemoryRegions::UNKNOWN;
+}
+
+MBC2_Cartridge::~MBC2_Cartridge(){
+    saveBatterySave();
+}
+
+void MBC2_Cartridge::saveBatterySave() const{
+    if(!capabilities.has_battery){
+        return;
+    }
+
+    std::error_code directoryError;
+    std::filesystem::create_directories(save_filepath.parent_path(), directoryError);
+    if(directoryError){
+        std::cerr << "Could not create save directory: "
+                  << directoryError.message() << '\n';
+        return;
+    }
+
+    std::ofstream file(save_filepath, std::ios::binary | std::ios::trunc);
+    if(!file){
+        std::cerr << "Could not open save file: "
+                  << save_filepath.string() << '\n';
+        return;
+    }
+
+    file.write(
+        reinterpret_cast<const char*>(internal_ram.data()),
+        static_cast<std::streamsize>(internal_ram.size()));
+    if(!file){
+        std::cerr << "Could not write save file: "
+                  << save_filepath.string() << '\n';
+    }
+}
+
+void MBC2_Cartridge::loadBatterySave(){
+    if(!capabilities.has_battery){
+        return;
+    }
+
+    std::ifstream file(save_filepath, std::ios::binary);
+    if(!file){
+        return;
+    }
+
+    file.read(
+        reinterpret_cast<char*>(internal_ram.data()),
+        static_cast<std::streamsize>(internal_ram.size()));
+    if(!file && !file.eof()){
+        std::cerr << "Could not read save file: "
+                  << save_filepath.string() << '\n';
+    }
 }
 
 std::uint8_t MBC2_Cartridge::read(std::uint16_t address){
@@ -406,6 +565,155 @@ MemoryRegions MBC3_Cartridge::find_bank(std::uint16_t address){
     return MemoryRegions::UNKNOWN;
 }
 
+void MBC3_Cartridge::saveBatterySave() const{
+    if(!capabilities.has_battery){
+        return;
+    }
+
+    std::error_code directoryError;
+    std::filesystem::create_directories(save_filepath.parent_path(), directoryError);
+    if(directoryError){
+        std::cerr << "Could not create save directory: "
+                  << directoryError.message() << '\n';
+        return;
+    }
+
+    const_cast<MBC3_Cartridge*>(this)->advance_rtc();
+
+    std::ofstream file(save_filepath, std::ios::binary | std::ios::trunc);
+    if(!file){
+        std::cerr << "Could not open save file: "
+                  << save_filepath.string() << '\n';
+        return;
+    }
+
+    file.write(kRtcSaveMagic, sizeof(kRtcSaveMagic));
+    writeUint32(file, static_cast<std::uint32_t>(external_ram.size()));
+    if(!external_ram.empty()){
+        file.write(
+            reinterpret_cast<const char*>(external_ram.data()),
+            static_cast<std::streamsize>(external_ram.size()));
+    }
+
+    const auto savedUnixSeconds =
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+    writeUint64(file, static_cast<std::uint64_t>(savedUnixSeconds));
+    file.write(reinterpret_cast<const char*>(rtc_registers.data()),
+               static_cast<std::streamsize>(rtc_registers.size()));
+    file.write(reinterpret_cast<const char*>(latched_rtc_registers.data()),
+               static_cast<std::streamsize>(latched_rtc_registers.size()));
+
+    const std::array<std::uint8_t, 2> flags{
+        static_cast<std::uint8_t>(rtc_latched),
+        static_cast<std::uint8_t>(latch_armed)
+    };
+    file.write(reinterpret_cast<const char*>(flags.data()),
+               static_cast<std::streamsize>(flags.size()));
+
+    if(!file){
+        std::cerr << "Could not write save file: "
+                  << save_filepath.string() << '\n';
+    }
+}
+
+void MBC3_Cartridge::loadBatterySave(){
+    if(!capabilities.has_battery){
+        return;
+    }
+
+    std::ifstream file(save_filepath, std::ios::binary);
+    if(!file){
+        return;
+    }
+
+    std::array<char, 8> magic{};
+    if(!file.read(magic.data(), static_cast<std::streamsize>(magic.size()))){
+        return;
+    }
+
+    if(std::equal(magic.begin(), magic.end(), kRtcSaveMagic)){
+        std::uint32_t savedRamSize = 0;
+        if(!readUint32(file, savedRamSize)){
+            std::cerr << "Invalid save file: "
+                      << save_filepath.string() << '\n';
+            return;
+        }
+        if(savedRamSize != external_ram.size()){
+            std::cerr << "Save file RAM size does not match cartridge: "
+                      << save_filepath.string() << '\n';
+            return;
+        }
+        if(!external_ram.empty()){
+            file.read(
+                reinterpret_cast<char*>(external_ram.data()),
+                static_cast<std::streamsize>(external_ram.size()));
+        }
+
+        std::uint64_t savedUnixSeconds = 0;
+        if(!readUint64(file, savedUnixSeconds) ||
+           !file.read(reinterpret_cast<char*>(rtc_registers.data()),
+                      static_cast<std::streamsize>(rtc_registers.size())) ||
+           !file.read(reinterpret_cast<char*>(latched_rtc_registers.data()),
+                      static_cast<std::streamsize>(latched_rtc_registers.size()))){
+            std::cerr << "Invalid RTC save data: "
+                      << save_filepath.string() << '\n';
+            return;
+        }
+
+        std::array<std::uint8_t, 2> flags{};
+        if(!file.read(reinterpret_cast<char*>(flags.data()),
+                      static_cast<std::streamsize>(flags.size()))){
+            std::cerr << "Invalid RTC save flags: "
+                      << save_filepath.string() << '\n';
+            return;
+        }
+        rtc_latched = flags[0] != 0;
+        latch_armed = flags[1] != 0;
+        last_rtc_update = std::chrono::steady_clock::now();
+
+        const auto nowSeconds =
+            std::chrono::duration_cast<std::chrono::seconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+        if(savedUnixSeconds <= static_cast<std::uint64_t>(nowSeconds) &&
+           !(rtc_registers[4] & 0x40)){
+            std::uint64_t elapsed =
+                static_cast<std::uint64_t>(nowSeconds) - savedUnixSeconds;
+
+            std::uint64_t totalSeconds =
+                rtc_registers[0] +
+                static_cast<std::uint64_t>(rtc_registers[1]) * 60 +
+                static_cast<std::uint64_t>(rtc_registers[2]) * 3600 +
+                static_cast<std::uint64_t>(
+                    rtc_registers[3] |
+                    ((rtc_registers[4] & 1) << 8)) * 86400 +
+                elapsed;
+
+            std::uint64_t days = totalSeconds / 86400;
+            const std::uint64_t daySeconds = totalSeconds % 86400;
+            if(days >= 512){
+                rtc_registers[4] |= 0x80;
+                days %= 512;
+            }
+            rtc_registers[0] = static_cast<std::uint8_t>(daySeconds % 60);
+            rtc_registers[1] = static_cast<std::uint8_t>((daySeconds / 60) % 60);
+            rtc_registers[2] = static_cast<std::uint8_t>(daySeconds / 3600);
+            rtc_registers[3] = static_cast<std::uint8_t>(days & 0xFF);
+            rtc_registers[4] = static_cast<std::uint8_t>(
+                (rtc_registers[4] & 0xC0) | ((days >> 8) & 1));
+        }
+        return;
+    }
+
+    file.clear();
+    file.seekg(0);
+    if(!external_ram.empty()){
+        file.read(
+            reinterpret_cast<char*>(external_ram.data()),
+            static_cast<std::streamsize>(external_ram.size()));
+    }
+}
+
 std::uint8_t MBC5_Cartridge::read(std::uint16_t address){
     switch(find_bank(address)){
         case MemoryRegions::ROM_BANK_0:
@@ -476,29 +784,38 @@ MemoryRegions MBC5_Cartridge::find_bank(std::uint16_t address){
 
 std::unique_ptr<CartridgeImage> MakeCartridge(const char* filepath){
     CartridgeData temp_data(filepath);
+    std::unique_ptr<CartridgeImage> cartridge;
     
     switch(temp_data.type){
         case MapperType::ROM_ONLY:
             std::cout << "ROM_ONLY CARTRIDGE" << '\n';
-            return std::make_unique<ROM_ONLY_Cartridge>(std::move(temp_data));
+            cartridge = std::make_unique<ROM_ONLY_Cartridge>(std::move(temp_data));
+            break;
             
         case MapperType::MBC1:
             std::cout << "MBC1 CARTRIDGE" << '\n';
-            return std::make_unique<MBC1_Cartridge>(std::move(temp_data));
+            cartridge = std::make_unique<MBC1_Cartridge>(std::move(temp_data));
+            break;
             
         case MapperType::MBC2:
             std::cout << "MBC2 Cartridge" << '\n';
-            return std::make_unique<MBC2_Cartridge>(std::move(temp_data));
+            cartridge = std::make_unique<MBC2_Cartridge>(std::move(temp_data));
+            break;
             
         case MapperType::MBC3:
             std::cout << "MBC3 Cartridge" << '\n';
-            return std::make_unique<MBC3_Cartridge>(std::move(temp_data));
+            cartridge = std::make_unique<MBC3_Cartridge>(std::move(temp_data));
+            break;
             
         case MapperType::MBC5:
             std::cout << "MBC5 Cartridge" << '\n';
-            return std::make_unique<MBC5_Cartridge>(std::move(temp_data));
+            cartridge = std::make_unique<MBC5_Cartridge>(std::move(temp_data));
+            break;
             
         default:
             throw std::runtime_error("UNKNOWN CARTRIDGE TYPE");
     }
+
+    cartridge->loadBatterySave();
+    return cartridge;
 }

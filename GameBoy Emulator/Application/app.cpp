@@ -12,6 +12,14 @@ application::application(): window("NativeDMG", cppu::kScreenWidth * scale, cppu
     library.loadLibrary();
 }
 
+application::~application(){
+    if(nativeDMG){
+        nativeDMG->save();
+        delete nativeDMG;
+        nativeDMG = nullptr;
+    }
+}
+
 void application::update(){
     const auto event = window.pollEvents();
 
@@ -30,10 +38,8 @@ void application::update(){
                 library.scrollOffset -= wheelY * rowHeight;
                 continue;
             }
-            if(event[i].type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-               event[i].button.button == SDL_BUTTON_LEFT){
-                const auto clickedIndex = getGameIndexAtMousePosition(
-                    event[i].button.x, event[i].button.y);
+            if(event[i].type == SDL_EVENT_MOUSE_BUTTON_DOWN && event[i].button.button == SDL_BUTTON_LEFT){
+                const auto clickedIndex = getGameIndexAtMousePosition(event[i].button.x, event[i].button.y);
                 if(clickedIndex){
                     emulating = true;
                     const Game game = library.getGameData(*clickedIndex);
@@ -43,12 +49,16 @@ void application::update(){
             }
         }
         if(emulating){
-            if(event[i].type == SDL_EVENT_GAMEPAD_BUTTON_DOWN){
-                if(event[i].gbutton.button == SDL_GAMEPAD_BUTTON_WEST){
+            if((event[i].type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event[i].type == SDL_EVENT_KEY_DOWN) && !event[i].key.repeat){
+                if(event[i].gbutton.button == SDL_GAMEPAD_BUTTON_WEST || event[i].key.key == SDLK_ESCAPE){
+                    nativeDMG->save();
                     delete nativeDMG;
                     nativeDMG = nullptr;
                     emulating = false;
+                    paused = false;
                     continue;
+                }else if(event[i].gbutton.button == SDL_GAMEPAD_BUTTON_START || event[i].key.key == SDLK_F9){
+                    paused = !paused;
                 }
             }
         }
@@ -57,12 +67,10 @@ void application::update(){
 
     
     if(emulating){
-        nativeDMG->update(event);
+        nativeDMG->update(event, paused);
     }else{
         const float contentHeight = static_cast<float>(library.size()) * rowHeight;
-        const float visibleHeight = std::min(
-            panelHeight,
-            rowHeight * static_cast<float>(gameLibrary::kVisibleRows));
+        const float visibleHeight = std::min(panelHeight, rowHeight * static_cast<float>(gameLibrary::kVisibleRows));
         const float maxOffset = std::max(0.0f, contentHeight - visibleHeight);
         library.scrollOffset = std::clamp(library.scrollOffset, 0.0f, maxOffset);
         const std::size_t firstVisibleIndex = static_cast<std::size_t>(library.scrollOffset / rowHeight);

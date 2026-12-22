@@ -125,7 +125,7 @@ SDL_Renderer* Window::getRenderer() const {
     return renderer;
 }
 
-void Window::drawFrame(const std::uint8_t* frame){
+void Window::drawFrame(const std::uint8_t* frame, bool paused){
     constexpr std::array<std::uint8_t, 4> shades = {255, 170, 85, 0};
     std::array<std::uint8_t, cppu::kScreenWidth * cppu::kScreenHeight * 4> pixels{};
     
@@ -170,6 +170,24 @@ void Window::drawFrame(const std::uint8_t* frame){
     if(!SDL_RenderTexture(renderer, texture, nullptr, &destination)){
         std::cerr << "SDL_RenderTexture failed: " << SDL_GetError() << '\n';
         return;
+    }
+
+    if(paused){
+        const SDL_FRect overlay = destination;
+        if(!SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND) ||
+           !SDL_SetRenderDrawColor(renderer, 0, 0, 0, 128) ||
+           !SDL_RenderFillRect(renderer, &overlay) ||
+           !SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) ||
+           !SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255) ||
+           !renderCenteredDebugText(
+               renderer,
+               outputWidth / 2.0f,
+               (outputHeight - 4.0f * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE) / 2.0f,
+               4.0f,
+               "PAUSED")){
+            std::cerr << "SDL pause overlay draw failed: " << SDL_GetError() << '\n';
+            return;
+        }
     }
     
     if(!SDL_RenderPresent(renderer)){

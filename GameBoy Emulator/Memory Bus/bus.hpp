@@ -82,6 +82,7 @@ public:
     void writeIO(std::uint16_t address, std::uint8_t value);
     
     void requestInterrupt(std::uint8_t bit){ interrupts.requestInterrupt(bit); }
+    void saveBatterySave();
     
     //const std::uint8_t ppuReadVram(std::uint16_t address) const { return vram[address - 0x8000]; }
     //const std::uint8_t ppuReadOam(std::uint16_t address) const { return oam[address - 0xFE00]; }
