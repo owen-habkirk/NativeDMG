@@ -16,9 +16,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "5AE0825B309EDEFB00594875"
-               BuildableName = "GameBoy Emulator"
-               BlueprintName = "GameBoy Emulator"
-               ReferencedContainer = "container:GameBoy Emulator.xcodeproj">
+               BuildableName = "NativeDMG"
+               BlueprintName = "NativeDMG"
+               ReferencedContainer = "container:NativeDMG.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -48,9 +48,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "5AE0825B309EDEFB00594875"
-            BuildableName = "GameBoy Emulator"
-            BlueprintName = "GameBoy Emulator"
-            ReferencedContainer = "container:GameBoy Emulator.xcodeproj">
+            BuildableName = "NativeDMG"
+            BlueprintName = "NativeDMG"
+            ReferencedContainer = "container:NativeDMG.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -65,9 +65,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "5AE0825B309EDEFB00594875"
-            BuildableName = "GameBoy Emulator"
-            BlueprintName = "GameBoy Emulator"
-            ReferencedContainer = "container:GameBoy Emulator.xcodeproj">
+            BuildableName = "NativeDMG"
+            BlueprintName = "NativeDMG"
+            ReferencedContainer = "container:NativeDMG.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

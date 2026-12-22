@@ -59,7 +59,8 @@ class Apu {
   void trigger_noise();
   void clock_envelope_one(Pulse& p);
   void power_off();
-  void emit_sample();
+  std::array<int, 2> mix_output() const;
+  void emit_sample(double left, double right);
 
   bool power_ = false;
   std::uint8_t nr50_ = 0;
@@ -100,6 +101,9 @@ class Apu {
 
   int fs_step_ = 0;
   int sample_acc_ = 0;
+  std::int64_t sample_sum_left_ = 0;
+  std::int64_t sample_sum_right_ = 0;
+  int sample_ticks_ = 0;
 
   // High-pass "capacitor" per side, as on hardware: strips the DC offset
   // that enabled-but-quiet DACs otherwise leave in the output.

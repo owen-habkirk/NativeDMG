@@ -31,8 +31,8 @@ NativeDMG is a Game Boy emulator written in C++ with an SDL3 interface. It is bu
 ## Build and run
 
 1. Download or clone the project.
-2. Open `GameBoy Emulator.xcodeproj` in Xcode.
-3. Select the `GameBoy Emulator` scheme, then build and run.
+2. Open `NativeDMG.xcodeproj` in Xcode.
+3. Select the `NativeDMG` scheme, then build and run.
 4. Ensure the app's working directory is the project folder. The emulator loads the boot ROM from `Assets/dmg_boot.bin` and looks for games in `games/`.
 
 ## Loading games
@@ -49,17 +49,9 @@ Place your legally obtained `.gb` ROM files in the `games/` folder, or drag and 
 
 [![Controller Button Map](Documents/Controller%20Layout.png)](Documents/Controller%20Layout.png)
 
-| Game Boy control | Keyboard |
-|---|---|
-| D-pad | W, A, S, D |
-| A | L |
-| B | K |
-| Select | N |
-| Start | M |
-| Pause / resume | F9 |
-| Return to library | Escape |
-
 Gamepad controls use the D-pad and the buttons shown in the controller map.
+
+To change the keyboard or gamepad button mappings, edit [`src/Application/controlBindings.hpp`](src/Application/controlBindings.hpp) and rebuild the project.
 
 ## Save files
 
@@ -80,7 +72,7 @@ Only proceed if you trust the source of the project and its SDL files. The safes
 Alternatively, from Terminal at the project folder, you can remove the quarantine attribute from the bundled SDL framework:
 
 ```sh
-xattr -dr com.apple.quarantine "GameBoy Emulator/SDL3.xcframework"
+xattr -dr com.apple.quarantine "src/SDL3.xcframework"
 ```
 
 Removing quarantine bypasses that macOS check for those files. Do this only when you trust the SDL files; it is not a malware scan.

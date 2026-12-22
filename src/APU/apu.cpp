@@ -174,6 +174,7 @@ void Apu::trigger_wave() {
   }
   wave_timer_ = (2048 - wave_freq_) * 2;
   wave_pos_ = 0;
+  wave_sample_ = wave_ram_[0] >> 4;
 }
 
 void Apu::trigger_noise() {
@@ -188,7 +189,7 @@ void Apu::trigger_noise() {
   lfsr_ = 0x7FFF;
 }
 
-void Apu::emit_sample() {
+std::array<int, 2> Apu::mix_output() const {
   int out[4] = {0, 0, 0, 0};
   if (p1_.dac_on()) {
     const int bit = p1_.enabled && !p1_.first_duty_step
@@ -222,6 +223,10 @@ void Apu::emit_sample() {
   left *= ((nr50_ >> 4) & 7) + 1;
   right *= (nr50_ & 7) + 1;
 
+  return {left, right};
+}
+
+void Apu::emit_sample(double left, double right) {
   // ~30Hz high-pass at 48kHz (charge factor exp(-2*pi*30/48000)).
   constexpr double kCharge = 0.9961;
   const double l_in = left * 24.0;
@@ -270,10 +275,21 @@ void Apu::tick(int tcycles) {
           lfsr_ = static_cast<std::uint16_t>((lfsr_ & ~0x40) | (bit << 6));
       }
     }
+    const auto mixed = mix_output();
+    sample_sum_left_ += mixed[0];
+    sample_sum_right_ += mixed[1];
+    ++sample_ticks_;
     sample_acc_ += kSampleRate;
     if (sample_acc_ >= kClockRate) {
       sample_acc_ -= kClockRate;
-      emit_sample();
+      const double left =
+          static_cast<double>(sample_sum_left_) / sample_ticks_;
+      const double right =
+          static_cast<double>(sample_sum_right_) / sample_ticks_;
+      emit_sample(left, right);
+      sample_sum_left_ = 0;
+      sample_sum_right_ = 0;
+      sample_ticks_ = 0;
     }
   }
 }

@@ -19,13 +19,13 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		5AE0825C309EDEFB00594875 /* GameBoy Emulator */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "GameBoy Emulator"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5AE0825C309EDEFB00594875 /* NativeDMG */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = NativeDMG; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		5AE0825E309EDEFB00594875 /* GameBoy Emulator */ = {
+		5AE0825E309EDEFB00594875 /* src */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "GameBoy Emulator";
+			path = src;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -44,7 +44,7 @@
 		5AE08253309EDEFB00594875 = {
 			isa = PBXGroup;
 			children = (
-				5AE0825E309EDEFB00594875 /* GameBoy Emulator */,
+				5AE0825E309EDEFB00594875 /* src */,
 				5AE0825D309EDEFB00594875 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -52,7 +52,7 @@
 		5AE0825D309EDEFB00594875 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5AE0825C309EDEFB00594875 /* GameBoy Emulator */,
+				5AE0825C309EDEFB00594875 /* NativeDMG */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -60,9 +60,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		5AE0825B309EDEFB00594875 /* GameBoy Emulator */ = {
+		5AE0825B309EDEFB00594875 /* NativeDMG */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5AE08263309EDEFB00594875 /* Build configuration list for PBXNativeTarget "GameBoy Emulator" */;
+			buildConfigurationList = 5AE08263309EDEFB00594875 /* Build configuration list for PBXNativeTarget "NativeDMG" */;
 			buildPhases = (
 				5AE08258309EDEFB00594875 /* Sources */,
 				5AE08259309EDEFB00594875 /* Frameworks */,
@@ -73,13 +73,13 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				5AE0825E309EDEFB00594875 /* GameBoy Emulator */,
+				5AE0825E309EDEFB00594875 /* src */,
 			);
-			name = "GameBoy Emulator";
+			name = NativeDMG;
 			packageProductDependencies = (
 			);
-			productName = "GameBoy Emulator";
-			productReference = 5AE0825C309EDEFB00594875 /* GameBoy Emulator */;
+			productName = NativeDMG;
+			productReference = 5AE0825C309EDEFB00594875 /* NativeDMG */;
 			productType = "com.apple.product-type.tool";
 		};
 /* End PBXNativeTarget section */
@@ -96,7 +96,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 5AE08257309EDEFB00594875 /* Build configuration list for PBXProject "GameBoy Emulator" */;
+			buildConfigurationList = 5AE08257309EDEFB00594875 /* Build configuration list for PBXProject "NativeDMG" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -110,7 +110,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				5AE0825B309EDEFB00594875 /* GameBoy Emulator */,
+				5AE0825B309EDEFB00594875 /* NativeDMG */,
 			);
 		};
 /* End PBXProject section */
@@ -277,7 +277,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		5AE08257309EDEFB00594875 /* Build configuration list for PBXProject "GameBoy Emulator" */ = {
+		5AE08257309EDEFB00594875 /* Build configuration list for PBXProject "NativeDMG" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5AE08261309EDEFB00594875 /* Debug */,
@@ -286,7 +286,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5AE08263309EDEFB00594875 /* Build configuration list for PBXNativeTarget "GameBoy Emulator" */ = {
+		5AE08263309EDEFB00594875 /* Build configuration list for PBXNativeTarget "NativeDMG" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5AE08264309EDEFB00594875 /* Debug */,
