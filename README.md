@@ -51,6 +51,8 @@ Place your legally obtained `.gb` ROM files in the `games/` folder, or drag and 
 
 Gamepad controls use the D-pad and the buttons shown in the controller map.
 
+Press **F9** on the keyboard or **Start** on the gamepad to pause or resume. Press **Escape** on the keyboard or the gamepad's **West** button to return to the home screen.
+
 To change the keyboard or gamepad button mappings, edit [`src/Application/controlBindings.hpp`](src/Application/controlBindings.hpp) and rebuild the project.
 
 ## Save files
