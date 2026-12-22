@@ -12,6 +12,16 @@ NativeDMG is a Game Boy emulator written in C++ with an SDL3 interface. It is bu
 
 > **Game Boy Color games are not supported.** The current emulator does not play `.gbc` games.
 
+## Screenshots
+
+### Game library
+
+[![NativeDMG game library](Documents/homescreen.png)](Documents/homescreen.png)
+
+### The Legend of Zelda: Link's Awakening
+
+[![The Legend of Zelda: Link's Awakening running in NativeDMG](Documents/the%20legend%20of%20zelda.png)](Documents/the%20legend%20of%20zelda.png)
+
 ## Requirements
 
 - macOS
